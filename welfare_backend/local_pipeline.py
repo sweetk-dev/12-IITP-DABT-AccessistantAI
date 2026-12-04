@@ -33,6 +33,7 @@ from typing import Callable, Optional
 import numpy as np
 from fastapi import WebSocket, WebSocketDisconnect
 
+import model_router
 import trial_recorder
 
 from nav_context import (update_nav_state, current_guidance_result,
@@ -463,7 +464,7 @@ async def _run_llm_turn(messages: list, dispatcher: dict, tracker, on_sources,
             # think=False: gemma4 는 thinking 모델 — 미설정 시 content 가 비어 옴(빈 답변 방지).
             payload = {"model": model, "messages": messages, "tools": tools,
                        "stream": False, "think": False,
-                       "options": {"temperature": 0}, "keep_alive": -1}
+                       "options": model_router.ollama_options(temperature=0), "keep_alive": -1}
             resp = await client.post(url, json=payload)
             resp.raise_for_status()
             msg = resp.json().get("message", {}) or {}
@@ -548,7 +549,7 @@ async def _run_llm_turn(messages: list, dispatcher: dict, tracker, on_sources,
             "확실한 정보가 없으면 보건복지부 129를 안내하세요."})
         final_payload = {"model": model, "messages": messages,
                          "stream": False, "think": False,
-                         "options": {"temperature": 0}, "keep_alive": -1}
+                         "options": model_router.ollama_options(temperature=0), "keep_alive": -1}
         resp = await client.post(url, json=final_payload)
         resp.raise_for_status()
         content = ((resp.json().get("message", {}) or {}).get("content") or "").strip()

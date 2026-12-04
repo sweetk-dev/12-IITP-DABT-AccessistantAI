@@ -529,6 +529,31 @@ def _call_exaone(role, *, prompt, system, json_mode, max_tokens, temperature, ti
     raise RouterError("K-EXAONE 일시 오류 반복")
 
 
+# Ollama 문맥 길이. 주지 않으면 Ollama 기본값(약 4천 토큰)을 넘는 입력의 앞부분이 잘려 시스템 지시·근거가
+# 사라지고, 응답이 한두 글자로 끊긴다(검색 근거 + 답변 규칙 약 4,600토큰에서 재현). 12288 은 gemma4:26b 를
+# 12GB GPU 에 올려 확인한 값. 모든 Gemma 호출이 같은 값을 써야 호출마다 모델을 다시 올리지 않는다.
+DEFAULT_GEMMA_NUM_CTX = 12288
+
+
+def ollama_num_ctx() -> Optional[int]:
+    """GEMMA_NUM_CTX(기본 12288). 0 이하면 None — Ollama 기본값을 쓴다."""
+    raw = (os.environ.get("GEMMA_NUM_CTX") or "").strip()
+    try:
+        v = int(raw) if raw else DEFAULT_GEMMA_NUM_CTX
+    except ValueError:
+        logger.warning("GEMMA_NUM_CTX 값이 정수가 아님(%r) — 기본 %d 사용", raw, DEFAULT_GEMMA_NUM_CTX)
+        v = DEFAULT_GEMMA_NUM_CTX
+    return v if v > 0 else None
+
+
+def ollama_options(**opts) -> dict:
+    """Ollama /api/chat 의 options 에 num_ctx 를 더해 돌려준다."""
+    n = ollama_num_ctx()
+    if n:
+        opts["num_ctx"] = n
+    return opts
+
+
 def _call_gemma(role, *, prompt, system, json_mode, max_tokens, temperature, timeout=None):
     base = (os.environ.get("GEMMA_API_URL") or "http://ollama:11434").rstrip("/")
     model = model_name("gemma")
@@ -551,12 +576,16 @@ def _call_gemma(role, *, prompt, system, json_mode, max_tokens, temperature, tim
         except (ValueError, AttributeError, IndexError):
             raise RouterError("Gemma 응답 형식 오류")
     payload = {"model": model, "messages": msgs, "stream": False, "think": False, "keep_alive": -1,
-               "options": {"temperature": temperature, "num_predict": min(max_tokens, 16000)}}
+               "options": ollama_options(temperature=temperature, num_predict=min(max_tokens, 16000))}
     if json_mode:
         payload["format"] = "json"
     r = httpx.post(f"{base}/api/chat", headers=headers, json=payload, timeout=timeout)
     r.raise_for_status()
-    m = r.json().get("message") or {}
+    body = r.json()
+    n_ctx, n_in = payload["options"].get("num_ctx"), body.get("prompt_eval_count")
+    if n_ctx and isinstance(n_in, int) and n_in >= n_ctx - 32:
+        logger.warning("[%s] Gemma 입력 %d토큰이 문맥 길이 %d 에 닿음 — 앞부분이 잘렸을 수 있다", role, n_in, n_ctx)
+    m = body.get("message") or {}
     return (m.get("content") or m.get("thinking") or "")
 
 

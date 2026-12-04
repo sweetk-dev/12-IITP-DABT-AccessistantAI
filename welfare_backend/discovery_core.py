@@ -196,8 +196,9 @@ def _gemma_generate(prompt, max_tokens=8000):
             return (r.json()["choices"][0]["message"].get("content") or "")
         url = f"{base}/api/chat"
         # think=False: gemma4 등 thinking 모델이 답을 thinking 에 넣고 content 를 비우는 문제 방지
+        import model_router as _mr
         payload = {"model": model, "messages": [{"role": "user", "content": prompt}],
-                   "options": {"temperature": 0, "num_predict": max_tokens}, "stream": False,
+                   "options": _mr.ollama_options(temperature=0, num_predict=max_tokens), "stream": False,
                    "think": False, "keep_alive": -1, "format": "json"}
         r = requests.post(url, headers=headers, json=payload, timeout=(10, 180))
         r.raise_for_status()
