@@ -178,8 +178,9 @@ def _normalize_html_text(html: bytes, mask_dates: bool = True) -> str:
     soup = _soup_clean(raw)
     if soup is not None:
         return _finalize_text(soup.get_text(separator=" "), mask_dates)
-    text = re.sub(r"<script[\s\S]*?</script>", " ", raw, flags=re.IGNORECASE)
-    text = re.sub(r"<style[\s\S]*?</style>", " ", text, flags=re.IGNORECASE)
+    # 닫는 태그 안의 공백·속성("</script >", "</style\n>")도 닫는 태그로 본다
+    text = re.sub(r"<script[\s\S]*?</script[^>]*>", " ", raw, flags=re.IGNORECASE)
+    text = re.sub(r"<style[\s\S]*?</style[^>]*>", " ", text, flags=re.IGNORECASE)
     text = re.sub(r"<[^>]+>", " ", text)
     return _finalize_text(text, mask_dates)
 

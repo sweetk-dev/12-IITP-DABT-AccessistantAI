@@ -437,7 +437,10 @@ _DISABILITY_ALIASES = {
     "영유아동반": "영유아동반", "영유아": "영유아동반", "유아동반": "영유아동반", "유아동행": "영유아동반",
     "유모차": "영유아동반", "유아차": "영유아동반", "infant": "영유아동반", "stroller": "영유아동반",
 }
-_DISABILITY_SPLIT_RE = re.compile(r"[/,·ㆍ、|&+]+|\s+및\s+|\s+and\s+", re.IGNORECASE)
+# 공백은 먼저 한 칸으로 줄인 뒤 나눈다 — "\s+및\s+" 처럼 공백 반복을 정규식 안에 두면 공백이 길게 이어진
+# 입력에서 시작 위치마다 공백 끝까지 다시 훑어 처리 시간이 공백 길이의 제곱으로 는다.
+_SPACE_RUN_RE = re.compile(r"\s+")
+_DISABILITY_SPLIT_RE = re.compile(r"[/,·ㆍ、|&+]+| 및 | and ", re.IGNORECASE)
 # 구분자 없이 이어 온 값("시각장애와 청각장애")에서 찾을 낱말 — 긴 것부터 본다
 _DISABILITY_KEYWORDS = (("휠체어", "휠체어"), ("지체", "지체장애"), ("시각", "시각장애"), ("청각", "청각장애"),
                         ("영유아", "영유아동반"), ("유모차", "영유아동반"), ("유아", "영유아동반"))
@@ -456,7 +459,7 @@ def normalize_disabilities(values) -> list:
         values = [values]
     out = []
     for v in values:
-        for tok in _DISABILITY_SPLIT_RE.split(str(v or "")):
+        for tok in _DISABILITY_SPLIT_RE.split(_SPACE_RUN_RE.sub(" ", str(v or ""))):
             key = tok.strip().lower().replace(" ", "")
             name = _DISABILITY_ALIASES.get(key)
             if name:
@@ -2007,15 +2010,29 @@ _FIXED_NOTES = {
 }
 
 
+def _split_city_gu(r: str):
+    """'수원시팔달구' → ('수원시', '팔달구'). 앞에서 처음 나오는 시·군 뒤에 두 글자 이상이 남고 '구' 로 끝나야 한다.
+
+    정규식 ^(.+?[시군])(.+구)$ 과 같은 결과를 낸다. 정규식은 시·군 글자가 여러 번 나오는 긴 입력에서
+    되짚기가 입력 길이의 제곱으로 늘어 글자 위치를 한 번 훑는 방식으로 바꿨다.
+    """
+    if not r.endswith("구"):
+        return None
+    for i in range(1, len(r) - 2):
+        if r[i] in "시군":
+            return r[:i + 1], r[i + 1:]
+    return None
+
+
 def _local_region(region: str):
     """(시군명, 구명 또는 None, 지명 줄기). '안양'·'안양시' → 안양시, '만안구' → 안양시+만안구."""
     r = re.sub(r"\s+", "", region or "") or "안양시"
     for gu in _ANYANG_GU:
         if gu in r:
             return "안양시", gu, "안양"
-    m = re.match(r"^(.+?[시군])(.+구)$", r)            # '수원시팔달구' → 수원시 + 팔달구
-    if m:
-        return m.group(1), m.group(2), m.group(1)[:-1]
+    sg = _split_city_gu(r)                             # '수원시팔달구' → 수원시 + 팔달구
+    if sg:
+        return sg[0], sg[1], sg[0][:-1]
     if r.endswith(("시", "군")):
         return r, None, r[:-1]
     if r.endswith("구"):

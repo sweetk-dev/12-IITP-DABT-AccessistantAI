@@ -306,8 +306,10 @@ async def health_check():
         async with engine.connect() as conn:
             await conn.execute(text("SELECT 1"))
     except Exception as e:
+        # 오류 문구에는 DB 주소·계정 이름이 실릴 수 있다 — 공개 응답에는 상태만 주고 내용은 서버 기록에 남긴다
         db_ok = False
-        db_msg = str(e)
+        db_msg = "unavailable"
+        logging.getLogger("main").warning("헬스체크 DB 연결 실패: %s", type(e).__name__)
     return {
         "status": "ok" if db_ok else "degraded",
         "db": db_msg,
@@ -429,12 +431,17 @@ def _tts_provider_order(provider: str, gcloud_key: str, gemini_ready: bool) -> l
     return order
 
 
+# 명시 지정 보이스명 형식(ko-KR-Neural2-B · ko-KR-Chirp3-HD-Aoede 등). 이 이름은 디스크 캐시 폴더 이름에도
+# 쓰이므로 영문·숫자·'-' 만 받는다 — '/'·'.' 이 들어오면 캐시 경로가 캐시 폴더 밖을 가리킬 수 있다.
+_GCLOUD_VOICE_RE = _re.compile(r"ko-kr-[a-z0-9-]{1,40}", _re.IGNORECASE)
+
+
 def _gcloud_voice_for(requested: str, gemini_vname: str, male_vname: str) -> str:
     """요청 voice(male/female/제미나이 보이스명) → Cloud TTS 보이스명. 남성 카테고리·남성 기본 보이스만 남성."""
     req = (requested or "").strip().lower()
     if req == "male" or (gemini_vname and gemini_vname == male_vname):
         return GCLOUD_TTS_VOICE_MALE
-    if req.startswith("ko-kr-"):                 # 명시 지정(ko-KR-Neural2-B 등)
+    if _GCLOUD_VOICE_RE.fullmatch(req):           # 명시 지정(ko-KR-Neural2-B 등)
         return requested.strip()
     return GCLOUD_TTS_VOICE_FEMALE
 
@@ -463,8 +470,13 @@ async def _gcloud_synthesize(text: str, voice_name: str) -> bytes:
 
 
 def _tts_disk_path(vname: str, text: str) -> str:
+    """캐시 파일 경로. 결과가 캐시 폴더 밖이면 ValueError(호출 쪽은 캐시 없이 진행한다)."""
     h = _hashlib.sha1(("%s|%s" % (vname, text)).encode("utf-8")).hexdigest()
-    return os.path.join(_TTS_CACHE_DIR, vname, h[:2], h + ".wav")
+    root = os.path.normpath(_TTS_CACHE_DIR)
+    p = os.path.normpath(os.path.join(root, vname, h[:2], h + ".wav"))
+    if not p.startswith(root + os.sep):
+        raise ValueError("TTS 캐시 경로가 캐시 폴더 밖입니다")
+    return p
 
 
 def _tts_disk_get(vname: str, text: str):

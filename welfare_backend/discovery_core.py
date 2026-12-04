@@ -7,6 +7,7 @@ import json
 import logging
 import math
 import os
+import re
 import sys
 from datetime import date, datetime
 from pathlib import Path
@@ -595,14 +596,30 @@ def referenced_query_ids():
     return ids
 
 
+# 후보 id 는 "C" + 날짜·시각 숫자(C20261204153012123456). 주소에서 받은 값을 파일 이름에 쓰므로
+# 형식이 다르면 파일을 찾지 않는다 — '/'·'..' 이 섞인 값이 후보 폴더 밖 파일을 가리키지 못하게.
+_CID_RE = re.compile(r"C[0-9A-Za-z_-]{1,40}")
+
+
+def _cand_file(cid):
+    """후보 id → 후보 파일 경로. 형식이 맞지 않거나 후보 폴더 밖을 가리키면 None."""
+    if not isinstance(cid, str) or not _CID_RE.fullmatch(cid):
+        return None
+    root = os.path.normpath(str(_CAND_DIR))
+    p = os.path.normpath(os.path.join(root, cid + ".json"))
+    if not p.startswith(root + os.sep):
+        return None
+    return Path(p)
+
+
 def get_candidate(cid):
-    f = _CAND_DIR / f"{cid}.json"
-    return json.loads(f.read_text(encoding="utf-8")) if f.exists() else {"error": "후보 없음"}
+    f = _cand_file(cid)
+    return json.loads(f.read_text(encoding="utf-8")) if f and f.exists() else {"error": "후보 없음"}
 
 
 def set_status(cid, status, policy_id=None):
-    f = _CAND_DIR / f"{cid}.json"
-    if not f.exists():
+    f = _cand_file(cid)
+    if not f or not f.exists():
         return {"ok": False, "error": "후보 없음"}
     d = json.loads(f.read_text(encoding="utf-8"))
     d["status"] = status
@@ -753,8 +770,8 @@ def enrich_candidate(cid, draft_override=None):
     - draft_override(관리자 편집본)가 오면 그 위에 보강."""
     if not GEMINI_API_KEY:
         return {"ok": False, "error": "GEMINI_API_KEY 없음"}
-    f = _CAND_DIR / f"{cid}.json"
-    if not f.exists():
+    f = _cand_file(cid)
+    if not f or not f.exists():
         return {"ok": False, "error": "후보 없음"}
     cand = json.loads(f.read_text(encoding="utf-8"))
     if cand.get("status") == "approved":
@@ -979,8 +996,8 @@ def _make_gap_staged(pid, member_qs, member_ids, gap_detail):
 
 # ── 재보강 비동기 실행(상태를 후보 파일에 기록) — nginx 동기 타임아웃 우회 ──
 def _set_enrich_status(cid, status):
-    f = _CAND_DIR / f"{cid}.json"
-    if not f.exists():
+    f = _cand_file(cid)
+    if not f or not f.exists():
         return
     try:
         d = json.loads(f.read_text(encoding="utf-8"))

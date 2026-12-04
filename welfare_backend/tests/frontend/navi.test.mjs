@@ -4067,6 +4067,16 @@ check("시트 손잡이가 시트 맨 위에 붙고(위 여백 0) 상하 간격�
   clicked = null;
   window.NAVI.onUiAction({ type: "ui_action", action: "dial", payload: { action: "dial", tel: "12" } });
   check("dial: 번호가 아니면 열지 않는다 (v2.34.0)", () => assert.equal(clicked, null));
+  const dialHref = (tel) => { clicked = null; window.NAVI.onUiAction({ type: "ui_action", action: "dial", payload: { action: "dial", tel } }); return clicked; };
+  check("dial: 하이픈·국가번호가 붙은 번호는 숫자만 남겨 연다 (v2.36.3)", () => {
+    assert.equal(dialHref("031-389-0000"), "tel:0313890000");
+    assert.equal(dialHref("+82-31-1234-5678"), "tel:+823112345678");
+  });
+  check("dial: + 가 맨 앞이 아니거나 자릿수가 넘치면 열지 않는다 (v2.36.3)", () => {
+    assert.equal(dialHref("1+2345678901"), null);
+    assert.equal(dialHref("12345678901234"), null);
+    assert.equal(dialHref("javascript:alert(1)"), null);
+  });
   window.HTMLAnchorElement.prototype.click = realClick;
 }
 
