@@ -6643,8 +6643,9 @@ window.NAVI = (function(){
   // 앱(웹뷰)은 tel: 링크를 전화 앱으로 넘기고, 브라우저는 전화 앱 선택 창을 띄운다. 번호는 서버가 방금 안내한 번호로 확인했다.
   var lastDial = null;
   function dialPhone(tel){
+    // 숫자 8~13자리(맨 앞 + 하나만 허용)만 전화 링크로 연다 — 그 밖의 값은 tel: 뒤에 붙이지 않는다
     var d = String(tel || "").replace(/[^0-9+]/g, "");
-    if(d.length < 8 || d.length > 13) return false;
+    if(!/^\+?[0-9]{8,13}$/.test(d)) return false;
     lastDial = d;
     try{ if(typeof sendActivity === "function") sendActivity("dial"); }catch(e){}
     var a = document.createElement("a"); a.href = "tel:" + d; a.style.display = "none";
