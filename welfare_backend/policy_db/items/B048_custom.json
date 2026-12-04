@@ -12,7 +12,11 @@
     "scope": "안내견 매칭, 파트너 교육(약 4주), 사후관리 등"
   },
   "eligibility": {
-    "target": "안내견을 통한 안전한 보행과 독립적인 일상생활을 희망하는 시각장애인"
+    "target": "안내견을 통한 안전한 보행과 독립적인 일상생활을 희망하는 시각장애인",
+    "severity_levels": [],
+    "has_income_criteria": false,
+    "age_min": null,
+    "age_max": null
   },
   "legal_basis": [
     {
@@ -54,8 +58,8 @@
     "online_available": true,
     "proxy_allowed": false
   },
-  "last_verified": "2026-08-03",
-  "version": "1.1.0",
+  "last_verified": "2026-10-25",
+  "version": "1.4.0",
   "sources": [
     {
       "title": "장애인복지법",

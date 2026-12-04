@@ -21,6 +21,22 @@ from typing import Optional
 
 import httpx
 
+
+def _ollama_options(**opts) -> dict:
+    """Ollama options 에 문맥 길이(num_ctx)를 더한다 — 기준은 model_router.ollama_options.
+    크롤러는 policy_db 에서 따로 돌 수 있어 백엔드 루트를 경로에 넣어 찾고, 없으면 그대로 돌려준다."""
+    try:
+        import model_router as _mr
+    except ImportError:
+        import sys as _sys
+        from pathlib import Path as _Path
+        _sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))
+        try:
+            import model_router as _mr  # type: ignore
+        except ImportError:
+            return opts
+    return _mr.ollama_options(**opts)
+
 logger = logging.getLogger(__name__)
 
 
@@ -113,7 +129,7 @@ class GemmaBackend(LLMBackend):
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": user_message},
                 ],
-                "options": {"temperature": 0, "num_predict": max_tokens},
+                "options": _ollama_options(temperature=0, num_predict=max_tokens),
                 "stream": False,
             }
             async with httpx.AsyncClient(timeout=self._timeout) as client:
@@ -144,7 +160,7 @@ class GemmaBackend(LLMBackend):
         payload = {
             "model": self.model,
             "messages": [{"role": "user", "content": prompt}],
-            "options": {"temperature": temperature, "num_predict": max_tokens},
+            "options": _ollama_options(temperature=temperature, num_predict=max_tokens),
             "stream": False,
         }
         async with httpx.AsyncClient(timeout=self._timeout) as client:

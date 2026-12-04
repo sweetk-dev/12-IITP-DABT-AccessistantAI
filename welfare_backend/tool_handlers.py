@@ -127,7 +127,7 @@ async def tool_search_policies_by_metadata(
 
     Args:
         category: 정책 카테고리. 교통/통신/의료/세제/소득지원/활동지원/문화·체육/보육·교육/주거/공공시설/기타
-        severity: 장애 정도. '심한 장애(중증)' 또는 '심하지 않은 장애(경증)'
+        severity: 장애 정도. '심한 장애(중증)' 또는 '심하지 않은 장애(경증)' (중증도 제한이 없는 정책도 함께 나온다)
         limit: 최대 반환 개수 (1~20)
     """
     async def run(db: AsyncSession):
@@ -135,7 +135,8 @@ async def tool_search_policies_by_metadata(
         if category:
             stmt = stmt.where(models.WelfarePolicy.category == category)
         if severity:
-            stmt = stmt.where(models.WelfarePolicy.severity_levels.contains([severity]))
+            # 중증도 칸이 빈 정책은 '중증도 제한 없음'이라 어느 중증도로 찾아도 함께 나와야 한다
+            stmt = stmt.where(models.severity_filter(severity))
         stmt = stmt.limit(min(max(limit, 1), 20))
         rows = (await db.execute(stmt)).scalars().all()
         return {
@@ -883,8 +884,8 @@ AUTO_TRANSIT_MIN_M = 700     # 도보 경로가 이 거리 미만이면 자동 �
 # 2026-10-22 실증 1-A 에서 도보 1.3km 대신 마을버스 순환 노선 58정거장·총 20km 경로가 기본으로 나왔다
 # (02 쪽 계산 결함은 02 v1.43.0 에서 따로 고침). 이제 도보와 대중교통 후보를 모두 만들어 비교한다.
 #
-#   1) 후보: 도보(항상) + 도보+지하철 / 도보+버스 / 도보+버스+지하철 (도보가 AUTO_TRANSIT_MIN_M 이상일 때,
-#      세 방식을 동시에 요청). 같은 실제 방식(legs 기준)이 겹치면 하나만 쓴다.
+#   1) 후보: 도보(항상) + AUTO_TRANSIT_MODES 의 대중교통 방식(도보가 AUTO_TRANSIT_MIN_M 이상일 때 동시에 요청).
+#      v2.36.0 부터 기본은 도보+지하철 하나 — 아래 AUTO_TRANSIT_MODES 참조. 같은 실제 방식(legs 기준)이 겹치면 하나만 쓴다.
 #   2) 제외: ① 오류·경로 없음 ② 총거리가 도보 거리의 AUTO_TRANSIT_MAX_DIST_RATIO 배 초과(상식 밖 우회)
 #      ③ 리프트만 있는 승강장을 거치면서 덜 걷는 이득이 감점 이하(_lift_only_keeps_walk, 종전 규칙)
 #   3) 점수 = (예상 소요시간 + 대중교통 구간당 AUTO_TRANSIT_LEG_OVERHEAD_SEC) × 방식 가중치. 가장 낮은 후보 채택.
@@ -899,6 +900,29 @@ AUTO_MODE_WEIGHT = {
     "walk_bus_subway": 1.45,  # 4순위 도보+버스+지하철
 }
 AUTO_MODE_ORDER = ("walk", "walk_subway", "walk_bus", "walk_bus_subway")
+
+# 자동 추천이 도보와 함께 계산해 비교할 대중교통 방식 (v2.36.0)
+# 버스가 들어간 방식(walk_bus·walk_bus_subway)은 경로 서비스가 후보 정류장마다 버스 실시간 도착정보를
+# 외부 API 로 조회하므로 계산이 길다. 세 방식을 동시에 요청하면 경로 서비스가 차례로 처리해
+# 자동 추천 응답이 3~4초까지 늘었다(2026-11-26 실증, 같은 요청을 하나씩 보내면 각 1초 안팎).
+# 그래서 자동 추천은 도보+지하철만 함께 계산하고, 버스 경로는 이용자가 이동 방식 카드(도보+버스·버스+지하철)를
+# 고르거나 말로 "버스로" 요청할 때 그 방식으로 따로 계산한다. 비교 규칙(점수·가중치·제외 조건)은 그대로다.
+# 운영 설정 AUTO_TRANSIT_MODES(쉼표 구분)로 바꿀 수 있다 — 예: "walk_subway,walk_bus,walk_bus_subway" 면 종전 동작.
+AUTO_TRANSIT_ALLOWED = ("walk_subway", "walk_bus", "walk_bus_subway")
+AUTO_TRANSIT_DEFAULT = ("walk_subway",)
+
+
+def _parse_auto_transit_modes(raw) -> tuple:
+    """AUTO_TRANSIT_MODES 설정값을 방식 목록으로. 알 수 없는 값은 버리고, 남는 것이 없으면 기본값."""
+    out = []
+    for tok in (raw or "").split(","):
+        m = tok.strip().lower()
+        if m in AUTO_TRANSIT_ALLOWED and m not in out:
+            out.append(m)
+    return tuple(out) or AUTO_TRANSIT_DEFAULT
+
+
+AUTO_TRANSIT_MODES = _parse_auto_transit_modes(os.environ.get("AUTO_TRANSIT_MODES", ""))
 # 대중교통 구간당 더하는 시간(초) — 02 의 예상 소요시간은 정거장 수 기반이라 휠체어 승하차(리프트·경사판)·
 # 정류장/승강장 이동 시간이 빠져 있다. 저상버스 대기(실시간)는 02 가 이미 더하므로 여기서는 승하차만 본다.
 AUTO_TRANSIT_LEG_OVERHEAD_SEC = 180
@@ -924,7 +948,7 @@ def _auto_score(data: dict, mode: str):
                      "weight": w}
 
 
-async def _auto_pick(origin_pt, dest, profile, low_floor, walk_data):
+async def _auto_pick(origin_pt, dest, profile, low_floor, walk_data, dest_station=None):
     """자동 추천 — 도보와 대중교통 후보를 비교해 하나를 고른다(v2.20.0, 위 설명 참조).
 
     반환: (선택된 경로 응답, 실제 방식, 리프트 때문에 버린 후보의 경고 문장들 또는 None, 비교 기록 목록)
@@ -936,9 +960,11 @@ async def _auto_pick(origin_pt, dest, profile, low_floor, walk_data):
     compare.append(dict({"mode": "walk", "distance_m": walk_m, "score": round(ws or 0), "status": "후보"}, **wbasis))
     if walk_m < AUTO_TRANSIT_MIN_M:
         return walk_data, "walk", None, compare
-    req_modes = ("walk_subway", "walk_bus", "walk_bus_subway")
+    req_modes = tuple(AUTO_TRANSIT_MODES)      # v2.36.0 — 기본은 도보+지하철만(버스 경로는 고를 때 계산)
+    # 목적지가 역이면 대중교통 후보도 그 역 출구에서 끝나게 한다(v2.34.0) — 역 대표점까지 걷는 후보와 비교하지 않는다
+    st_kw = {"dest_station": dest_station} if dest_station else {}
     results = await asyncio.gather(*[
-        route_client.plan_route(origin_pt, dest, profile=profile, mode=m, realtime=True, low_floor=low_floor)
+        route_client.plan_route(origin_pt, dest, profile=profile, mode=m, realtime=True, low_floor=low_floor, **st_kw)
         for m in req_modes], return_exceptions=True)
     lift_cautions = None
     seen = set()
@@ -1100,6 +1126,78 @@ def _station_ai_note(data: dict) -> str:
     return ""
 
 
+# 경로를 찾은 뒤 하는 말 (v2.34.2) — 거리·최대 경사·계단 수·첫 이동 문장을 한꺼번에 말하면 한 번에 20~35초가
+# 걸렸고, 같은 내용은 화면 경로 카드에 모두 나온다. 말은 걸리는 시간·주의할 곳·안내 시작 질문만 하고 나머지는
+# 물을 때 답한다(값은 결과에 그대로 있다). 리프트만 있는 승강장 같은 안전 경고는 그대로 먼저 말한다.
+_ROUTE_SPEECH_RULE = (
+    "말은 짧게 하세요. ① 걸리는 시간은 say_time 을 그대로 말하세요(직접 계산하거나 바꾸지 않습니다. 지하철·버스 "
+    "구간이 있으면 노선·정거장 수와 함께) ② speak_cautions 가 있으면 어디쯤 무엇이 있는지 한 문장 ③ 안내를 시작할지 묻기. "
+    "총 거리 숫자, 최대 경사 숫자, 계단 수, 첫 이동 문장, '○○년 기준'은 말하지 마세요 — 화면 경로 카드에 나옵니다. "
+    "사용자가 거리·계단을 물으면 summary 값으로 답하세요. 경사를 물으면 summary.max_slope_deg 는 지도 높이 자료로 계산한 "
+    "값이라고 밝히고, speak_cautions 에 경사가 심한 곳이 있으면 '그런데 ○○ 경사가 심하다는 이용자 제보가 있습니다'처럼 "
+    "그 위치를 함께 말하세요 — 숫자만 말하면 실제보다 완만하게 들립니다. ")
+
+
+def _say_time(sec) -> str:
+    """말로 할 걸리는 시간 (v2.34.3) — 10분 미만은 분 그대로, 그 이상은 5분 단위로 반올림. 모델이 예시 숫자를 쓰지 않게 서버가 만든다."""
+    try:
+        m = max(1, round(float(sec or 0) / 60.0))
+    except (TypeError, ValueError):
+        return ""
+    if m < 10:
+        return "약 %d분" % m
+    return "약 %d분" % (int(5 * round(m / 5.0)))
+ROUTE_CAUTION_NEAR_M = 150      # 출발점·도착점에서 이 안이면 "출발하자마자"·"도착 바로 앞"
+ROUTE_CAUTION_SLOPE_DEG = 6.0   # 경사 구간 경고는 권장 기준(6°) 이상만 말한다
+_CAUTION_WHAT = (("경사", "경사가 심한 곳"), ("턱", "턱이 있는 곳"), ("공사", "공사 중인 곳"),
+                 ("보도", "보도가 없는 곳"), ("통행", "지나가기 어려운 곳"), ("계단", "계단이 있는 곳"))
+
+
+def _route_speak_cautions(primary: dict) -> list:
+    """경로 스텝 경고 중 말로 알릴 것 — 이용자 제보와 권장 기준 이상 경사만, 가까운 곳은 하나로 묶는다(최대 2곳).
+
+    '턱낮춤 미상'은 자료가 없다는 뜻이라 말하지 않는다(화면 스텝에는 남는다).
+    """
+    steps = [s for s in ((primary or {}).get("steps") or []) if isinstance(s, dict)]
+    total = sum(float(s.get("distance_m") or 0) for s in steps)
+    out, acc, last_at = [], 0.0, None
+    for s in steps:
+        at = acc
+        acc += float(s.get("distance_m") or 0)
+        for w in s.get("warnings") or []:
+            w = str(w)
+            if "이용자 제보" in w:
+                pass
+            else:
+                m = re.search(r"경사\s*([0-9.]+)\s*도", w)
+                if not (m and float(m.group(1)) >= ROUTE_CAUTION_SLOPE_DEG):
+                    continue
+            what = next((label for key, label in _CAUTION_WHAT if key in w), "주의할 곳")
+            if last_at is not None and at - last_at <= ROUTE_CAUTION_NEAR_M and out and out[-1]["what"] == what:
+                break                       # 바로 앞 경고와 같은 곳 — 하나로 본다
+            if at <= ROUTE_CAUTION_NEAR_M:
+                where = "출발하자마자"
+            elif total - at <= ROUTE_CAUTION_NEAR_M:
+                where = "도착 바로 앞"
+            else:
+                where = ("약 %.1fkm 지나서" % (at / 1000.0)) if at >= 1000 else ("약 %dm 지나서" % (round(at / 100.0) * 100))
+                if s.get("link_name"):
+                    where += " %s에서" % s["link_name"]
+            out.append({"where": where, "what": what, "reported": "이용자 제보" in w})
+            last_at = at
+            break
+        if len(out) >= 2:
+            break
+    return out
+
+
+def _speak_cautions_note(cautions: list) -> str:
+    if not cautions:
+        return "주의할 곳이 없으면 그 말은 하지 마세요. "
+    return ("주의할 곳: " + " / ".join("%s %s" % (c["where"], c["what"]) for c in cautions)
+            + " — 이것을 '출발하자마자 경사가 심한 곳이 있으니 천천히 가세요'처럼 한 문장으로 말하세요. ")
+
+
 def _platform_ai_note(cautions: list, kept_walk) -> str:
     """리프트만 있는 승강장 경고를 모델이 출발 전에 말하도록 하는 지시문(02 v1.35.0).
 
@@ -1244,7 +1342,7 @@ async def tool_plan_accessible_route(destination_poi_id: str = "",
 
     # ── 모드 결정 (#251) ──
     # ""/auto = 자동 추천: 도보 경로를 먼저 만들고, 도보가 멀면(기준 이상)
-    # 대중교통 조합(walk_bus_subway)으로 승격을 시도한다. 조합이 없으면 도보 유지.
+    # 대중교통 후보(AUTO_TRANSIT_MODES, 기본 도보+지하철)와 비교한다(_auto_pick). 후보가 없으면 도보 유지.
     req_mode = (mode or "").strip().lower()
     auto = req_mode in ("", "auto", "recommend")
     if not auto and req_mode not in ROUTE_MODES:
@@ -1275,7 +1373,7 @@ async def tool_plan_accessible_route(destination_poi_id: str = "",
             return data
         # 도보·대중교통 후보 비교 후 선택(v2.20.0) — 상세 규칙은 AUTO_MODE_WEIGHT 위 설명
         data, mode_used, auto_kept_walk, auto_compare = await _auto_pick(
-            origin_pt, dest, profile, low_floor, data)
+            origin_pt, dest, profile, low_floor, data, dest_station=dest_station)
         logger.info("자동 추천 비교: %s", auto_compare)
     elif st_in is not None:
         data = await route_client.plan_route(origin_pt, dest, profile=profile, mode="walk",
@@ -1346,6 +1444,7 @@ async def tool_plan_accessible_route(destination_poi_id: str = "",
                                       if isinstance(pa, dict) and pa.get("warning")],
             })
     platform_cautions = _platform_cautions(data)
+    speak_cautions = _route_speak_cautions(primary)
     station_end = _brief_station_end(data.get("station_end"))
     if station_end and station_end.get("label"):
         dest_label = station_end["label"]
@@ -1380,6 +1479,9 @@ async def tool_plan_accessible_route(destination_poi_id: str = "",
         "auto_compare": auto_compare,
         "fallback": data.get("fallback", {}),
         "first_steps": [s.get("instruction") for s in (primary.get("steps") or [])[:2]],
+        # 말로 알릴 주의할 곳(v2.34.2) — 위치(출발하자마자·○m 지나서·도착 바로 앞)와 무엇. 최대 2곳
+        "speak_cautions": speak_cautions,
+        "say_time": _say_time(summary.get("duration_sec")),   # 말로 할 걸리는 시간 (v2.34.3)
         # 02 v1.28.0(#79) — 출발점이 역 가까이면 역 안/밖 질문, 역 안 출발이면 승강장→출구 안내
         "station_nearby": _brief_station_nearby(data.get("station_nearby")),
         "station_start": _brief_station_start(data.get("station_start")),
@@ -1396,8 +1498,8 @@ async def tool_plan_accessible_route(destination_poi_id: str = "",
                " (자동 추천)" if auto else "") if mode_used else "")
             + ("지하철 구간은 없으니 환승·지하철을 언급하지 마세요. "
                if mode_used != "walk_bus_subway" and "subway" in (mode_requested or "") else "")
-            + ("대중교통 구간이 있으면 transit 의 노선 번호·유형·방면(end_station)·"
-               "정거장 수를 함께 말하세요. "
+            + ("대중교통 구간이 있으면 노선(버스 번호·지하철 호선)과 정거장 수를 한 마디로 말하세요"
+               "(방면·승강기 위치는 묻거나 안내가 시작되면 말합니다). "
                + (("저상버스 우선으로 고른 경로입니다 — 가장 가까운 정류장이 아니라 저상버스가 오는 "
                    "정류장·노선을 골랐다는 점을 짧게 밝히고, " if lf.get("mode") else "")
                   + "저상버스 실시간 확인 결과(low_floor_note)를 그대로 한 문장으로 전하고, "
@@ -1405,18 +1507,18 @@ async def tool_plan_accessible_route(destination_poi_id: str = "",
                   if low_floor_note else
                   "저상버스 정차는 보장되지 않으니 실시간 도착정보 확인이 필요하다고 알리고, "
                   "'저상버스 언제 와' 라고 물으면 확인해 드릴 수 있다고 안내하세요. ")
-               + "지하철 구간이 있고 board_facilities.elevators 가 있으면 승차 역 승강기 "
-                 "출입구를 한 마디로 알리세요(예: '안양역은 1번 출구 옆 엘리베이터'). "
-                 + ("소요시간은 저상버스 대기를 더한 추정임을 밝히세요. "
-                    if lf.get("tier") in (1, 2) else "소요시간은 대기 미포함 추정임을 밝히세요. ")
+               + ("소요시간은 저상버스 대기를 더한 추정임을 밝히세요. "
+                  if lf.get("tier") in (1, 2) else "소요시간이 차량 대기를 뺀 추정이라는 것은 물을 때만 말하세요. ")
                if transit_brief else "")
             + _station_ai_note(data)
             + _station_end_ai_note(station_end)
             + _platform_ai_note(platform_cautions, auto_kept_walk)
-            + "총 거리·예상 시간·최대 경사·계단 수를 한 문장으로 요약하고, 첫 안내 한 문장을 덧붙이세요. "
-            "경고(warnings)나 제약 완화(fallback.used=true)가 있으면 반드시 함께 알리세요. "
-            "전체 경로를 단계별로 읽지 마세요 — 화면과 안내 음성이 따로 진행합니다. "
-            "화면의 이동 방식 카드로 다른 방식을 고를 수 있다는 점을 필요할 때만 짧게 안내하세요."
+            + _ROUTE_SPEECH_RULE
+            + (_speak_cautions_note(speak_cautions))
+            + ("평소 기준으로는 길이 없어 경사 조건을 낮춰 찾은 경로라는 것을 한 문장으로 알리세요. "
+               if (data.get("fallback") or {}).get("used") else "")
+            + "전체 경로를 단계별로 읽지 마세요 — 화면과 안내 음성이 따로 진행합니다. "
+            "다른 이동 방식은 사용자가 바꾸고 싶다고 할 때만 화면의 이동 방식 카드를 알려 주고, 먼저 꺼내지 마세요."
         ),
     }
 
@@ -1553,6 +1655,36 @@ async def _resolve_base(place: str, lat, lng, tool_name: str):
     return lat, lng, None
 
 
+# 장애인콜택시 (v2.34.0) — 자료는 시·군 교통약자이동지원센터(접수센터) 목록이다. 차량 위치가 아니라 센터 사무실
+# 좌표라서, 반경으로 찾으면 '근처에 없다'는 답이 사무실까지의 거리로 갈린다(안양문화원에서 안양시 센터 2.5km →
+# 반경 2km 밖 → "바로 이용할 수 있는 콜택시가 없다"). 서비스 지역(시) 센터를 거리와 무관하게 하나 골라 번호를 안내한다.
+# 경로 서비스 /support/nearby 의 반경 상한(20km) 안에서 — 넘기면 요청 자체가 거절된다
+CALLTAXI_SEARCH_M = 20000
+_CALLTAXI_AI = ("장애인콜택시(support_type calltaxi)는 근처 차량을 찾는 것이 아니라 지역 접수센터에 전화해 부르는 "
+                "방식입니다. 거리나 '근처에 없다'는 말하지 마세요. 센터 이름과 첫 번째 전화번호를 말하고, 운영시간이 "
+                "있으면 '24시간 접수'처럼 짧게 덧붙인 뒤 '지금 전화를 걸까요?'라고 한 번 물으세요. 그렇다고 하면 "
+                "dial_phone 을 그 번호로 호출합니다. 콜택시를 대신 부르거나 예약해 준다고 말하지 마세요. ")
+
+
+async def _calltaxi_center(lat: float, lng: float) -> Optional[dict]:
+    """서비스 지역(시)의 장애인콜택시 접수센터 하나 — 이름에 지역명이 든 곳 우선, 없으면 가장 가까운 곳. 거리는 싣지 않는다."""
+    try:
+        data = await route_client.support_nearby(lat, lng, types="calltaxi", radius_m=CALLTAXI_SEARCH_M, limit=10)
+    except Exception:
+        logger.exception("장애인콜택시 센터 조회 실패")
+        return None
+    rows = [it for it in ((data or {}).get("items") or [])
+            if isinstance(it, dict) and it.get("tel") and it.get("support_type", "calltaxi") == "calltaxi"] \
+        if isinstance(data, dict) and data.get("status") != "error" else []
+    if not rows:
+        return None
+    city = re.sub(r"(특례시|시|군)$", "", SERVICE_AREA or "")
+    local = [it for it in rows if city and city in (it.get("name") or "") + " " + (it.get("addr") or "")]
+    pick = dict((local or rows)[0])
+    pick["dist_m"] = None
+    return pick
+
+
 async def tool_find_emergency_support(lat: float = None, lng: float = None, place: str = "",
                                       types: str = "", situation: str = "",
                                       radius_m: int = 2000) -> dict:
@@ -1571,13 +1703,20 @@ async def tool_find_emergency_support(lat: float = None, lng: float = None, plac
         radius_m = max(300, min(int(radius_m or 2000), 10000))
     except (TypeError, ValueError):
         radius_m = 2000
-    data = await route_client.support_nearby(lat, lng, types=tsel, radius_m=radius_m, limit=3)
-    if isinstance(data, dict) and data.get("status") == "error":
-        return data
+    want_taxi = "calltaxi" in tsel.split(",")
+    near_types = ",".join(t for t in tsel.split(",") if t != "calltaxi")
+    if near_types:
+        data = await route_client.support_nearby(lat, lng, types=near_types, radius_m=radius_m, limit=3)
+        if isinstance(data, dict) and data.get("status") == "error":
+            return data
+    else:
+        data = {"items": []}
+    raw = [it for it in (data.get("items") or []) if isinstance(it, dict) and it.get("support_type") != "calltaxi"]
+    taxi = await _calltaxi_center(lat, lng) if want_taxi else None
+    if taxi is not None:
+        raw.append(taxi)
     items = []
-    for it in (data.get("items") or []):
-        if not isinstance(it, dict):
-            continue
+    for it in raw:
         items.append({
             "support_type": it.get("support_type"),
             "type_label": SUPPORT_TYPE_LABEL.get(it.get("support_type"), it.get("type_label")),
@@ -1597,7 +1736,8 @@ async def tool_find_emergency_support(lat: float = None, lng: float = None, plac
     by_type = {}
     for it in items:
         by_type[it["support_type"]] = by_type.get(it["support_type"], 0) + 1
-    missing = [SUPPORT_TYPE_LABEL[t] for t in tsel.split(",") if t not in by_type]
+    # 콜택시는 위치 반경으로 찾는 대상이 아니다 — '반경 안에 없다'고 말하지 않는다(아래 별도 지시)
+    missing = [SUPPORT_TYPE_LABEL[t] for t in tsel.split(",") if t not in by_type and t != "calltaxi"]
     ai = (("기준 위치는 %s 입니다. " % base_label if base_label else "")
           + "가장 가까운 한 곳만 이름·거리·전화번호로 말하세요(충전·수리·콜택시처럼 여러 유형을 함께 찾았으면 유형마다 한 곳). "
           + _ONE_AT_A_TIME +
@@ -1609,9 +1749,12 @@ async def tool_find_emergency_support(lat: float = None, lng: float = None, plac
           )
     if missing:
         ai += "%s 은(는) 반경 %dm 안에 없다고 분명히 말하세요. " % ("·".join(missing), radius_m)
+    if want_taxi:
+        ai += (_CALLTAXI_AI if taxi is not None else
+               "이 지역 장애인콜택시 접수센터 자료를 찾지 못했다고 짧게 말하세요. 번호를 지어내지 마세요. ")
     if "charge" in tsel:
-        ai += ("배터리 상황이면 가장 가까운 충전소를 먼저 말하고, 멀다고 하면 장애인콜택시 전화번호를 알려 드리세요. "
-               "콜택시를 직접 부르거나 전화를 연결해 드릴 수는 없으니 '불러 드릴까요?'라고 묻지 마세요. ")
+        ai += ("배터리 상황이면 가장 가까운 충전소를 먼저 말하고, 멀다고 하면 장애인콜택시 접수센터 번호를 알려 드릴 수 "
+               "있다고 하세요. 콜택시를 대신 부르거나 예약해 준다고 하지 마세요. ")
     return {
         "status": "success",
         "tool_name": "find_emergency_support",
@@ -2643,6 +2786,12 @@ async def tool_get_station_facilities(station: str = "", route_elevator: dict = 
                   "gap_min_cm": p.get("gap_min_cm"), "gap_max_cm": p.get("gap_max_cm")}
                  for p in (data.get("platforms") or [])]
     gaps = [p["gap_max_cm"] for p in platforms if p.get("gap_max_cm") is not None]
+    # 이 경로에서 탈(내릴) 승강장 (v2.34.0) — 틈은 승강장(방향)마다 다르다. 역 전체 최댓값을 말하면 탈 승강장보다
+    # 훨씬 큰 값이 들릴 수 있다(관악역: 상행 최대 15.3cm, 안양 방면 하행 최대 10.8cm).
+    ud = route_elevator.get("updown") if isinstance(route_elevator, dict) else None
+    route_platform = next((p for p in platforms if ud and p.get("updown") == ud), None)
+    re_ok = isinstance(route_elevator, dict) and route_elevator.get("text")
+    car = route_elevator.get("car") if re_ok else None
     return {
         "status": "success",
         "tool_name": "get_station_facilities",
@@ -2659,22 +2808,35 @@ async def tool_get_station_facilities(station: str = "", route_elevator: dict = 
         "safety_plate_status": status.get("safety_plate", "unknown"),
         "platform_gap_max_cm": max(gaps) if gaps else None,
         "platforms": platforms,
+        "route_platform": route_platform,
         "base_dt": data.get("base_dt"),
         "route_elevator": route_elevator if isinstance(route_elevator, dict) else None,
         "ai_instruction": (
             ("안내 중인 경로에서 이용할 승강기는 route_elevator.text 입니다. 엘리베이터를 물으면 이 승강기 하나만 "
              "말하세요(타는 역이면 탈 승강장 쪽 승강기, 내리는 역이면 내린 승강장의 승강기). "
              "다른 승강기 위치는 사용자가 물을 때만 elevators 에서 하나씩 말하세요. "
-             if isinstance(route_elevator, dict) and route_elevator.get("text") else
+             + ("몇 번 칸에 타는지 물으면 route_elevator.car 를 그대로 말하세요 — 승강기 바로 앞 칸이 아니라 "
+                "내릴 역 승강기에 맞춘 칸입니다. " if car else
+                "몇 번 칸에 타는지 물으면 칸 번호를 지어내지 말고 탈 승강장 승강기 위치만 말하세요. ")
+             if re_ok else
              "엘리베이터를 물으면 하나만 말하세요. 사용자가 탈 방향(○○ 방면)이나 출구를 말했으면 elevators 에서 그에 맞는 "
              "승강장 승강기 하나만 말합니다. 방향을 모르면 위치를 늘어놓지 말고 '어느 방면으로 타세요?'라고 "
              "elevators 에 나온 방면 이름 둘로 한 번만 물은 뒤, 답한 방향의 승강기 하나만 말하세요. 출구 쪽 승강기는 출구를 물을 때만. "
-             "다른 위치는 물을 때만 하나씩 말하세요. ")
+             "다른 위치는 물을 때만 하나씩 말하세요. "
+             "경로 없이 몇 번 칸에 타는지 물으면 탈 승강장 승강기 위치만 말하고, 목적지를 알려 주시면 내릴 역 승강기에 "
+             "맞춘 칸을 알려 드릴 수 있다고 덧붙이세요. ")
             + "역 이름과 노선은 처음 한 번만 말하고, 사용자가 물은 항목만 답하세요. 화장실을 물으면 dis_toilets 의 "
             "게이트 안/밖·출구를 말하세요. 리프트만 있는 역은 도움이 필요할 수 있다고 알리세요. "
             "상태 값이 unknown 이면 '없다'가 아니라 '자료가 없다'고 말하세요. "
-            "승강장 이격거리(platform_gap_max_cm)는 휠체어 승차를 물었을 때만 '최대 약 n cm 틈, "
-            "안전발판 유무' 로 덧붙이세요. 실시간 고장·운행 여부는 알 수 없다고 하세요."
+            + ("승강장 틈(열차와 승강장 사이)을 물으면 route_platform(이 경로에서 이용할 승강장) 값만 '약 "
+               "gap_min_cm~gap_max_cm cm'로 말하고, safety_plate 가 yes 일 때만 안전발판이 있다고 하세요. "
+               "다른 승강장 값과 platform_gap_max_cm 은 말하지 마세요. "
+               if route_platform else
+               "승강장 틈(열차와 승강장 사이)은 승강장(방향)마다 다릅니다. platform_gap_max_cm 은 역 전체에서 가장 큰 "
+               "값이라 그대로 말하지 마세요. 탈 방향을 알면 platforms 에서 그 방향(updown — 상행은 서울 방면, 하행은 "
+               "수원·오이도 방면) 하나의 값을 '약 gap_min_cm~gap_max_cm cm'로 말하고, 모르면 어느 방면으로 타는지 먼저 "
+               "물으세요. 안전발판은 그 승강장의 safety_plate 가 yes 일 때만 있다고 하세요. ")
+            + "실시간 고장·운행 여부는 알 수 없다고 하세요."
         ),
     }
 
