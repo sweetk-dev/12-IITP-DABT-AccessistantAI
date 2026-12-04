@@ -408,3 +408,38 @@ def test_updater_normalizes_bracket_paths(data_dir, monkeypatch):
     rv = staging / staged.name.replace(".staged.json", ".review.json")
     assert json.loads(staged.read_text(encoding="utf-8"))["supported_amount"]["rate"] == "중증 60%"
     assert "supported_amount.0" in rv.read_text(encoding="utf-8")
+
+
+# ── Gemma(Ollama) 문맥 길이 ──────────────────────────────────
+def test_ollama_num_ctx_env(monkeypatch):
+    monkeypatch.delenv("GEMMA_NUM_CTX", raising=False)
+    assert mr.ollama_num_ctx() == mr.DEFAULT_GEMMA_NUM_CTX
+    monkeypatch.setenv("GEMMA_NUM_CTX", "8192")
+    assert mr.ollama_options(temperature=0) == {"temperature": 0, "num_ctx": 8192}
+    monkeypatch.setenv("GEMMA_NUM_CTX", "0")          # 0 = Ollama 기본값
+    assert mr.ollama_options(temperature=0) == {"temperature": 0}
+    monkeypatch.setenv("GEMMA_NUM_CTX", "abc")        # 잘못된 값은 기본값
+    assert mr.ollama_num_ctx() == mr.DEFAULT_GEMMA_NUM_CTX
+
+
+def test_gemma_sends_num_ctx(monkeypatch, caplog):
+    monkeypatch.delenv("GEMMA_NUM_CTX", raising=False)
+    monkeypatch.setenv("GEMMA_API_STYLE", "ollama")
+    seen = {}
+
+    class R:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"message": {"content": "답"}, "prompt_eval_count": mr.DEFAULT_GEMMA_NUM_CTX}
+
+    def post(url, **kw):
+        seen.update(kw["json"])
+        return R()
+
+    monkeypatch.setattr(mr.httpx, "post", post)
+    with caplog.at_level("WARNING", logger="model_router"):
+        assert mr.call_model("gemma", prompt="x" * 10) == "답"
+    assert seen["options"]["num_ctx"] == mr.DEFAULT_GEMMA_NUM_CTX
+    assert "문맥 길이" in caplog.text                 # 한도에 닿으면 경고를 남긴다
