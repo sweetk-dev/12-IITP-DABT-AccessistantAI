@@ -1,0 +1,118 @@
+# -*- coding: utf-8 -*-
+"""관리자 경로 접근 확인(admin_auth) — 자격 없음·틀림·맞음, 설정 누락, 다른 사이트 요청, 실패 누적."""
+import ast
+import base64
+from pathlib import Path
+
+import pytest
+from fastapi import APIRouter, Depends, FastAPI
+from fastapi.testclient import TestClient
+
+import admin_auth
+
+_APP_DIR = Path(__file__).resolve().parents[1]
+_PW = "correct horse battery"
+
+
+def _basic(name, password):
+    return {"Authorization": "Basic " + base64.b64encode(("%s:%s" % (name, password)).encode("utf-8")).decode("ascii")}
+
+
+@pytest.fixture()
+def client(monkeypatch):
+    # 반복 수를 낮춘 해시로 시험 시간을 줄인다(검증 경로는 저장값의 반복 수를 따른다).
+    monkeypatch.setenv("ADMIN_USERS", "ops:" + admin_auth.make_hash(_PW, iterations=1000))
+    monkeypatch.delenv("ADMIN_AUTH", raising=False)
+    monkeypatch.setattr(admin_auth, "_dummy_hash", admin_auth.make_hash("x", iterations=1000))
+    admin_auth._ok_cache.clear()
+    admin_auth._fails.clear()
+    router = APIRouter(dependencies=[Depends(admin_auth.require_admin)])
+
+    @router.get("/admin/api/ping")
+    def ping():
+        return {"ok": True}
+
+    @router.post("/admin/api/change")
+    def change():
+        return {"ok": True}
+
+    app = FastAPI()
+    app.include_router(router)
+    return TestClient(app)
+
+
+def test_hash_roundtrip_and_format():
+    stored = admin_auth.make_hash(_PW, iterations=1000)
+    assert stored.startswith("pbkdf2_sha256.1000.")
+    assert "$" not in stored            # 환경 파일에서 변수 치환으로 읽히는 글자를 쓰지 않는다
+    assert admin_auth.verify_hash(_PW, stored)
+    assert not admin_auth.verify_hash(_PW + "x", stored)
+    for broken in ("", "plain", "pbkdf2_sha256.x.y.z", "md5.1.AA==.AA==", "pbkdf2_sha256.0.AA==.AA=="):
+        assert not admin_auth.verify_hash(_PW, broken)
+
+
+def test_no_credentials_gets_challenge(client):
+    r = client.get("/admin/api/ping")
+    assert r.status_code == 401
+    assert r.headers["www-authenticate"].startswith("Basic realm=")
+
+
+def test_wrong_password_and_unknown_user_rejected(client):
+    assert client.get("/admin/api/ping", headers=_basic("ops", "nope")).status_code == 401
+    assert client.get("/admin/api/ping", headers=_basic("nobody", _PW)).status_code == 401
+    assert client.get("/admin/api/ping", headers={"Authorization": "Basic !!!"}).status_code == 401
+    assert client.get("/admin/api/ping", headers={"Authorization": "Bearer abc"}).status_code == 401
+
+
+def test_correct_credentials_pass(client):
+    assert client.get("/admin/api/ping", headers=_basic("ops", _PW)).json() == {"ok": True}
+    # 두 번째는 캐시로 통과한다
+    assert client.get("/admin/api/ping", headers=_basic("ops", _PW)).status_code == 200
+
+
+def test_missing_config_closes_admin(client, monkeypatch):
+    monkeypatch.setenv("ADMIN_USERS", "")
+    assert client.get("/admin/api/ping", headers=_basic("ops", _PW)).status_code == 503
+    # 평문 비밀번호 형식은 설정으로 받지 않는다
+    monkeypatch.setenv("ADMIN_USERS", "ops:" + _PW)
+    assert client.get("/admin/api/ping", headers=_basic("ops", _PW)).status_code == 503
+
+
+def test_off_mode_skips_check(client, monkeypatch):
+    monkeypatch.setenv("ADMIN_AUTH", "off")
+    assert client.get("/admin/api/ping").status_code == 200
+
+
+def test_cross_site_write_rejected(client):
+    h = _basic("ops", _PW)
+    assert client.post("/admin/api/change", headers=h).status_code == 200                      # 출처 헤더 없음(명령행)
+    assert client.post("/admin/api/change", headers={**h, "Origin": "http://testserver"}).status_code == 200
+    assert client.post("/admin/api/change", headers={**h, "Origin": "https://other.example"}).status_code == 403
+    assert client.post("/admin/api/change", headers={**h, "Referer": "https://other.example/x"}).status_code == 403
+    # 읽기 요청은 출처를 따지지 않는다
+    assert client.get("/admin/api/ping", headers={**h, "Origin": "https://other.example"}).status_code == 200
+
+
+def test_repeated_failures_throttled(client, monkeypatch):
+    monkeypatch.setattr(admin_auth, "_FAIL_LIMIT", 3)
+    for _ in range(3):
+        assert client.get("/admin/api/ping", headers=_basic("ops", "bad")).status_code == 401
+    r = client.get("/admin/api/ping", headers=_basic("ops", _PW))
+    assert r.status_code == 429 and r.headers.get("retry-after")
+
+
+def test_admin_router_is_guarded_as_a_whole():
+    """관리자 라우터는 라우터 단위로 확인을 건다 — 경로를 새로 추가해도 빠지지 않는다."""
+    tree = ast.parse((_APP_DIR / "admin_router.py").read_text(encoding="utf-8"))
+    routers = [n for n in ast.walk(tree)
+               if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id == "router" for t in n.targets)]
+    assert len(routers) == 1
+    src = ast.unparse(routers[0].value)
+    assert "dependencies=[Depends(require_admin)]" in src
+    # 다른 APIRouter·app 직접 등록으로 /admin 경로를 만들지 않는다
+    for path in (_APP_DIR / "main.py", _APP_DIR / "admin_router.py"):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.args:
+                first = node.args[0]
+                if isinstance(first, ast.Constant) and isinstance(first.value, str) and first.value.startswith("/admin"):
+                    assert isinstance(node.func.value, ast.Name) and node.func.value.id == "router", (path.name, first.value)

@@ -13,7 +13,6 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, text
 from dotenv import load_dotenv
-from google import genai
 from genai_client import make_client
 
 from database import get_db, engine
@@ -272,6 +271,12 @@ async def _ensure_schema_migrations():
 
 @app.on_event("startup")
 def _start_ops_scheduler():
+    try:
+        import admin_auth as _admin_auth
+        _admin_auth.startup_check()
+    except Exception as _e:
+        import logging as _lg
+        _lg.getLogger("main").warning("관리자 인증 상태 확인 실패: %s", _e)
     try:
         import scheduler as _scheduler
         _scheduler.start()

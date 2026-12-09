@@ -315,7 +315,7 @@ def _apply_one(policy_id: str, *, diff_only: bool, reject: bool, auto_yes: bool)
         except Exception:
             pass
 
-    # 사용자 확인
+    # 실행 전 확인(y/N)
     if not auto_yes:
         ans = input(f"\n위 변경을 {target.name} 에 반영하시겠습니까? [y/N]: ").strip().lower()
         if ans not in ("y", "yes"):

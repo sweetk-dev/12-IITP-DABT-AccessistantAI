@@ -34,7 +34,7 @@ python -m scripts.backfill_embeddings --batch-size 50 --max-rows 500
 
 ```bash
 python -m scripts.weekly_report                  # 통계만 (무료)
-python -m scripts.weekly_report --use-llm        # Claude 클러스터링 추가 (비용)
+python -m scripts.weekly_report --use-llm        # 의도 클러스터링 추가 (비용)
 python -m scripts.weekly_report --days 14        # 분석 기간 변경
 ```
 
@@ -47,7 +47,7 @@ python -m scripts.weekly_report --days 14        # 분석 기간 변경
 - 자주 나타난 질의 Top 20
 - 재발화 의도 그룹 Top 10 (`intent_group_id` 별 turn 수)
 - 임베딩 채움률 (백필 cron 헬스 지표)
-- (옵션) Claude 의도 클러스터링 + 신규 정책 후보 도출
+- (옵션) 의도 클러스터링 + 신규 정책 후보 도출
 
 ### 3. `purge_old_queries.py`
 
