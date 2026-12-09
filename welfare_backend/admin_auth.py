@@ -94,10 +94,12 @@ def _challenge(detail: str) -> HTTPException:
 
 
 def _client_key(request: Request) -> str:
-    # 프록시 뒤에서는 앞단이 넣은 주소를 쓴다. 직접 접속이면 연결 주소.
-    fwd = (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
+    # 프록시 뒤에서는 X-Forwarded-For 의 **마지막** 값(앞단이 덧붙인 실제 접속 주소)을 쓴다.
+    # 첫 값은 요청을 보내는 쪽이 넣을 수 있어, 그 값을 쓰면 요청마다 주소를 바꿔 실패 제한을 피하거나
+    # 관리자의 주소를 대신 잠글 수 있다. 직접 접속이면 연결 주소.
+    fwd = [v.strip() for v in (request.headers.get("x-forwarded-for") or "").split(",") if v.strip()]
     if fwd:
-        return fwd[:64]
+        return "".join(ch for ch in fwd[-1][:64] if ch.isalnum() or ch in ".:")
     return (request.client.host if request.client else "") or "-"
 
 
@@ -121,7 +123,9 @@ def _note_failure(key: str, now: float) -> None:
 
 def _parse_basic(header: str):
     """Authorization 헤더에서 (계정, 비밀번호) 를 꺼낸다. Basic 형식이 아니면 None."""
-    scheme, _, value = (header or "").partition(" ")
+    if not header or len(header) > 1024:      # 큰 헤더는 풀어 보기 전에 버린다
+        return None
+    scheme, _, value = header.partition(" ")
     if scheme.lower() != "basic" or not value.strip():
         return None
     try:
@@ -151,8 +155,12 @@ def _same_site(request: Request) -> bool:
         return False
 
 
-async def require_admin(request: Request) -> str:
-    """관리자 경로 의존성. 통과하면 계정 이름(확인을 끈 경우 "")을 돌려준다."""
+def require_admin(request: Request) -> str:
+    """관리자 경로 의존성. 통과하면 계정 이름(확인을 끈 경우 "")을 돌려준다.
+
+    async 가 아닌 일반 함수로 둔다 — 비밀번호 확인 계산(PBKDF2)이 수십~수백 ms 걸리는데, 일반 함수
+    의존성은 작업 스레드에서 돌아 그 동안 상담·음성 연결을 처리하는 이벤트 루프를 막지 않는다.
+    """
     if _mode() == "off":
         return ""
     users = _users()

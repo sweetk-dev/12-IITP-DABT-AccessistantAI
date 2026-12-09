@@ -101,6 +101,28 @@ def test_repeated_failures_throttled(client, monkeypatch):
     assert r.status_code == 429 and r.headers.get("retry-after")
 
 
+def test_forwarded_address_uses_last_hop(client, monkeypatch):
+    """실패 횟수는 앞단이 덧붙인 마지막 주소로 센다 — 첫 값을 바꿔 가며 제한을 피할 수 없다."""
+    monkeypatch.setattr(admin_auth, "_FAIL_LIMIT", 3)
+    for i in range(3):
+        h = {**_basic("ops", "bad"), "X-Forwarded-For": "203.0.113.%d, 198.51.100.7" % i}
+        assert client.get("/admin/api/ping", headers=h).status_code == 401
+    h = {**_basic("ops", _PW), "X-Forwarded-For": "203.0.113.99, 198.51.100.7"}
+    assert client.get("/admin/api/ping", headers=h).status_code == 429
+    # 마지막 주소가 다르면 별개로 센다
+    h = {**_basic("ops", _PW), "X-Forwarded-For": "198.51.100.7, 198.51.100.8"}
+    assert client.get("/admin/api/ping", headers=h).status_code == 200
+
+
+def test_oversized_header_rejected(client):
+    assert client.get("/admin/api/ping", headers={"Authorization": "Basic " + "A" * 5000}).status_code == 401
+
+
+def test_check_runs_off_the_event_loop():
+    import inspect
+    assert not inspect.iscoroutinefunction(admin_auth.require_admin)
+
+
 def test_admin_router_is_guarded_as_a_whole():
     """관리자 라우터는 라우터 단위로 확인을 건다 — 경로를 새로 추가해도 빠지지 않는다."""
     tree = ast.parse((_APP_DIR / "admin_router.py").read_text(encoding="utf-8"))
