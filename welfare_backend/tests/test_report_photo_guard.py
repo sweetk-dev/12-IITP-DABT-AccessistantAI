@@ -209,6 +209,19 @@ def test_admin_photo_response_headers():
             return data, mime
         return _f
 
+    # 관리자 확인은 test_admin_auth.py 가 본다. 여기서는 사진 응답 머리만 보려고 확인을 통과시킨다.
+    import admin_auth
+    cli.app.dependency_overrides[admin_auth.require_admin] = lambda: "ops"
+    try:
+        _check_admin_photo_headers(cli, fake)
+    finally:
+        cli.app.dependency_overrides.pop(admin_auth.require_admin, None)
+    # 확인을 통과시키지 않으면 사진도 닫혀 있다
+    r = _with("get_report_photo", fake(PNG, "image/png"), lambda: cli.get("/admin/api/nav-reports/5/photo"))
+    assert r.status_code in (401, 503)
+
+
+def _check_admin_photo_headers(cli, fake):
     r = _with("get_report_photo", fake(PNG, "text/html"), lambda: cli.get("/admin/api/nav-reports/5/photo"))
     assert r.status_code == 200 and r.headers["content-type"] == "image/png" and r.content == PNG
     assert r.headers["x-content-type-options"] == "nosniff"

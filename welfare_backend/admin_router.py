@@ -10,7 +10,7 @@ import logging
 import sys
 from pathlib import Path
 
-from fastapi import APIRouter, Body, HTTPException
+from fastapi import APIRouter, Body, Depends, HTTPException
 from fastapi.responses import HTMLResponse
 from datetime import datetime, timedelta, timezone
 from typing import Optional
@@ -26,8 +26,10 @@ from database import AsyncSessionLocal, get_iitp_db, iitp_db_configured  # noqa:
 import models  # noqa: E402
 import scheduler as ops  # noqa: E402
 import discovery_core as dc  # noqa: E402
+from admin_auth import require_admin  # noqa: E402
 
-router = APIRouter(tags=["admin"])
+# 이 라우터의 모든 경로(화면·API)는 관리자 확인을 거친다 — 경로마다 따로 달지 않아 빠뜨릴 수 없다.
+router = APIRouter(tags=["admin"], dependencies=[Depends(require_admin)])
 logger = logging.getLogger("admin_router")
 
 
@@ -546,7 +548,6 @@ def discovery_enrich(cid: str, payload: dict = Body(default={})):
 # 이동편의 데이터 조회 (이슈 #165) — iitp_db read-only
 # 01 v1.1.0 테이블 + sys_ext_api_info 를 콘솔에서 확인. SELECT 전용.
 # ---------------------------------------------------------------------------
-from fastapi import Depends  # noqa: E402
 from sqlalchemy import text as _sqltext  # noqa: E402
 from sqlalchemy.ext.asyncio import AsyncSession as _AsyncSession  # noqa: E402
 

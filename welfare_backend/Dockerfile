@@ -30,4 +30,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=25s --retries=3 \
     CMD curl -fsS http://127.0.0.1:18000/health || exit 1
 
 # 운영 기동 (reload 없음)
-CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "18000"]
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "18000", "--no-server-header"]

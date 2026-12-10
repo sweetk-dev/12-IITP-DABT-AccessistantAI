@@ -13,7 +13,6 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, text
 from dotenv import load_dotenv
-from google import genai
 from genai_client import make_client
 
 from database import get_db, engine
@@ -64,6 +63,8 @@ import trial_recorder
 import tool_handlers
 from tool_handlers import expand_query
 
+_API_DOCS = (os.environ.get("API_DOCS") or "").strip().lower() in ("1", "on", "true")
+
 app = FastAPI(
     title="Welfare Policy AI Bridge API",
     version="1.2",
@@ -72,7 +73,28 @@ app = FastAPI(
         "Gemini Multimodal Live API의 Function Calling 백엔드. "
         "Phase 3: 실시간 음성 WebSocket 브릿지 포함."
     ),
+    # API 문서 화면(/docs·/redoc·/openapi.json)은 전체 경로 목록을 보여 주므로 기본은 끈다.
+    # 로컬 개발에서 볼 때만 API_DOCS=on.
+    docs_url="/docs" if _API_DOCS else None,
+    redoc_url="/redoc" if _API_DOCS else None,
+    openapi_url="/openapi.json" if _API_DOCS else None,
 )
+
+# 모든 응답에 싣는 기본 머리. 마이크·위치·카메라는 이 사이트 화면만 쓴다(음성 상담·길안내·현장 제보).
+_BASE_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "SAMEORIGIN",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Permissions-Policy": "microphone=(self), geolocation=(self), camera=(self)",
+}
+
+
+@app.middleware("http")
+async def _base_headers(request, call_next):
+    resp = await call_next(request)
+    for k, v in _BASE_HEADERS.items():
+        resp.headers.setdefault(k, v)
+    return resp
 
 # CORS 허용 오리진 — 환경변수 ALLOWED_ORIGINS(콤마 구분), 미설정 시 로컬 개발 오리진만 허용
 _DEFAULT_ORIGINS = "http://127.0.0.1:18000,http://localhost:18000"
@@ -272,6 +294,12 @@ async def _ensure_schema_migrations():
 
 @app.on_event("startup")
 def _start_ops_scheduler():
+    try:
+        import admin_auth as _admin_auth
+        _admin_auth.startup_check()
+    except Exception as _e:
+        import logging as _lg
+        _lg.getLogger("main").warning("관리자 인증 상태 확인 실패: %s", _e)
     try:
         import scheduler as _scheduler
         _scheduler.start()
