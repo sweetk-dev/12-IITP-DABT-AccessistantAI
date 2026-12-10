@@ -88,6 +88,14 @@ def test_cross_site_write_rejected(client):
     assert client.post("/admin/api/change", headers=h).status_code == 200                      # 출처 헤더 없음(명령행)
     assert client.post("/admin/api/change", headers={**h, "Origin": "http://testserver"}).status_code == 200
     assert client.post("/admin/api/change", headers={**h, "Origin": "https://other.example"}).status_code == 403
+    # 표준이 아닌 포트로 연 화면 — 앞단이 Host 를 포트 없이 넘겨도 같은 사이트로 본다
+    hp = {**h, "Host": "console.example", "Origin": "https://console.example:12443"}
+    assert client.post("/admin/api/change", headers=hp).status_code == 200
+    hp = {**h, "Host": "console.example", "Referer": "https://console.example:12443/admin"}
+    assert client.post("/admin/api/change", headers=hp).status_code == 200
+    # 호스트 이름이 다르면 포트가 같아도 거부
+    hp = {**h, "Host": "console.example:12443", "Origin": "https://console.example.evil.test:12443"}
+    assert client.post("/admin/api/change", headers=hp).status_code == 403
     assert client.post("/admin/api/change", headers={**h, "Referer": "https://other.example/x"}).status_code == 403
     # 읽기 요청은 출처를 따지지 않는다
     assert client.get("/admin/api/ping", headers={**h, "Origin": "https://other.example"}).status_code == 200
