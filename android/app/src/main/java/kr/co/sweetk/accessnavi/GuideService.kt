@@ -36,11 +36,11 @@ class GuideService : Service() {
             startAsForeground()
         } catch (e: IllegalStateException) {
             // 화면이 보이지 않는 상태에서 시작된 경우(ForegroundServiceStartNotAllowedException 포함) — 안내는 화면이 켜진 동안만 이어진다
-            return notStarted(e)
+            return notStarted("not allowed in background")
         } catch (e: SecurityException) {
-            return notStarted(e)              // 권한이 없는 경우
+            return notStarted("permission missing")              // 권한이 없는 경우
         } catch (e: IllegalArgumentException) {
-            return notStarted(e)
+            return notStarted("invalid service type")
         }
         if (wakeLock == null) {
             val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
@@ -97,8 +97,8 @@ class GuideService : Service() {
         }
     }
 
-    private fun notStarted(e: RuntimeException): Int {
-        Log.w(TAG, "foreground start refused: " + e.javaClass.simpleName)
+    private fun notStarted(reason: String): Int {
+        Log.w(TAG, "foreground start refused: $reason")
         stopSelf()
         return START_NOT_STICKY
     }

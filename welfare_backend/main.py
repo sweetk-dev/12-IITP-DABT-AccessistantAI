@@ -562,12 +562,14 @@ async def synthesize_tts(
     from live_bridge import resolve_voice, DEFAULT_VOICE_MALE
     from google.genai import types as _t
 
-    gem_vname = resolve_voice(voice)
+    # 음성 이름은 캐시 폴더 이름이 되므로 경로 문자('/', '\\', '..')를 한 번 더 걷어 낸다(정상 이름에는 없는 문자)
+    gem_vname = resolve_voice(voice).replace("/", "").replace("\\", "").replace("..", "")
     order = _tts_provider_order(TTS_PROVIDER, GCLOUD_TTS_API_KEY, ai_client is not None)
     if not order:
         raise HTTPException(status_code=503, detail="TTS 키 미설정 (GCLOUD_TTS_API_KEY / GEMINI_API_KEY)")
     # 캐시 키·디렉터리는 실제로 소리를 내는 보이스 기준 — provider 마다 다르다 (v1.45.0)
     gc_vname = "gc-" + _gcloud_voice_for(voice, gem_vname, os.environ.get("GEMINI_LIVE_VOICE_MALE", DEFAULT_VOICE_MALE))
+    gc_vname = gc_vname.replace("/", "").replace("\\", "").replace("..", "")
     vname = gc_vname if order[0] == "gcloud" else gem_vname
     key = (vname, text)
     cached = _TTS_CACHE.get(key)
