@@ -168,3 +168,43 @@ def test_coerce_fills_eligibility_fields():
     assert e["target"].startswith("경기도")
     assert e["has_income_criteria"] is True
     assert e["severity_levels"] == [ef.SEVERE]
+
+
+# --- 6) 공백이 길게 이어진 문구도 바로 끝난다 ---------------------------------
+@pytest.mark.parametrize("text", [
+    "소득" + " " * 50000 + "x",
+    "연령" + " " * 50000 + "x",
+    "1세" + " " * 50000 + "x",
+    ("1세" + " " * 300) * 200,
+])
+def test_long_whitespace_is_linear(text):
+    import time
+    t = time.perf_counter()
+    ef.derive_income_flag(text, text)
+    ef.parse_age_bounds(text)
+    ef._NO_INCOME.search(text)
+    ef._NO_AGE.search(text)
+    ef._AGE_RANGE.search(text)
+    assert time.perf_counter() - t < 1.0
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("소득 기준 이 없음", False),
+    ("소득  기준없음", False),
+    ("소득은 무관", False),
+    ("소득 제한 없음. 단, 차상위 우선", False),
+    ("중위소득 50% 이하", True),
+])
+def test_income_spacing_variants(text, expected):
+    assert ef.derive_income_flag(text) is expected
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("만 6세 이상 ~ 만 18세 미만", (6, 17)),
+    ("6세~18세", (6, 18)),
+    ("만 65세 초과 - 만 80세 이하", (66, 80)),
+    ("연령 제한 이 없음", (None, None)),
+    ("나이 무관", (None, None)),
+])
+def test_age_spacing_variants(text, expected):
+    assert ef.parse_age_bounds(text) == expected

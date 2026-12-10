@@ -1201,7 +1201,7 @@ async function runBulk(pids, mode){
   for(let i=0;i<pids.length;i++){
     const pid=pids[i];
     const row=document.createElement("div"); row.className="row";
-    row.innerHTML='<span>'+(i+1)+'/'+pids.length+' '+pid+'</span><span>처리 중…</span>';
+    row.innerHTML='<span>'+(i+1)+'/'+pids.length+' '+escapeHtml(pid)+'</span><span>처리 중…</span>';
     prog.appendChild(row); prog.scrollTop=prog.scrollHeight;
     let res;
     try{ res=(mode==='apply')?await applyOnePid(pid,reingest):await rejectOnePid(pid); }

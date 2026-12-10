@@ -1330,7 +1330,7 @@ async def handle_live_chat(
     # 자동으로 같은 handle 로 재연결해 사용자에게 끊김 없는 경험 제공.
     # session_resumption handle 은 server 가 SessionResumptionUpdate 로 보내줌.
     #
-    # ⚠️ silent 정책 — 사용자 요청: "이용자 모르게 백단에서 빠르게"
+    # ⚠️ silent 정책 — 재연결은 이용자가 알아채지 못하게 뒤에서 빠르게 끝낸다
     #   - 재연결 시 음성 안내([SYSTEM:RECONNECTED]) 보내지 않음
     #   - 클라이언트 UI 알림(reconnecting/reconnected) 보내지 않음
     #   - 백오프 sleep 없이 즉시 재연결 시도

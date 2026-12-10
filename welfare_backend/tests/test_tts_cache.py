@@ -66,8 +66,10 @@ def _load_gcloud_helpers():
     wanted = {"_tts_provider_order", "_gcloud_voice_for", "_gcloud_tts_payload"}
     nodes = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in wanted]
     assert {n.name for n in nodes} == wanted
+    nodes += [n for n in tree.body if isinstance(n, ast.Assign)
+              and any(getattr(t, "id", "") == "_GCLOUD_VOICE_RE" for t in n.targets)]
     ns = {"GCLOUD_TTS_VOICE_FEMALE": "ko-KR-Neural2-A", "GCLOUD_TTS_VOICE_MALE": "ko-KR-Neural2-C",
-          "GCLOUD_TTS_RATE": 24000}
+          "GCLOUD_TTS_RATE": 24000, "_re": re}
     exec(compile(ast.Module(body=nodes, type_ignores=[]), "main.py", "exec"), ns)
     return ns
 
@@ -104,3 +106,37 @@ def test_endpoint_gcloud_first_then_gemini():
     assert "Cloud TTS 합성 실패" in SRC                    # 실패 시 gemini 로
     # 캐시 디렉터리는 provider 별 보이스명(gc-…)으로 분리된다
     assert 'gc_vname = "gc-" + _gcloud_voice_for(' in SRC
+
+
+def test_disk_path_stays_in_cache_dir(tmp_path):
+    """보이스 이름에 '/'·'..' 이 섞여도 캐시 폴더 밖에 읽고 쓰지 않는다."""
+    import pytest
+    cache = tmp_path / "cache"
+    ns = _load_helpers(cache)
+    with pytest.raises(ValueError):
+        ns["_tts_disk_path"]("gc-ko-KR-x/../../../outside", "안내 문장")
+    ns["_tts_disk_put"]("gc-ko-KR-x/../../../outside", "안내 문장", b"RIFF-wav")
+    assert ns["_tts_disk_get"]("gc-ko-KR-x/../../../outside", "안내 문장") is None
+    assert not any(p.suffix == ".wav" for p in tmp_path.rglob("*") if cache not in p.parents)
+
+
+def _load_voice_helper():
+    tree = ast.parse(SRC)
+    nodes = [n for n in tree.body
+             if (isinstance(n, ast.FunctionDef) and n.name == "_gcloud_voice_for")
+             or (isinstance(n, ast.Assign) and any(getattr(t, "id", "") == "_GCLOUD_VOICE_RE" for t in n.targets))]
+    assert len(nodes) == 2
+    ns = {"_re": re, "GCLOUD_TTS_VOICE_MALE": "ko-KR-Neural2-C", "GCLOUD_TTS_VOICE_FEMALE": "ko-KR-Neural2-A"}
+    exec(compile(ast.Module(body=nodes, type_ignores=[]), "main.py", "exec"), ns)
+    return ns["_gcloud_voice_for"]
+
+
+def test_gcloud_voice_name_format():
+    f = _load_voice_helper()
+    assert f("ko-KR-Neural2-B", "Zephyr", "Charon") == "ko-KR-Neural2-B"
+    assert f("ko-KR-Chirp3-HD-Aoede", "Zephyr", "Charon") == "ko-KR-Chirp3-HD-Aoede"
+    assert f("male", "Zephyr", "Charon") == "ko-KR-Neural2-C"
+    assert f("female", "Zephyr", "Charon") == "ko-KR-Neural2-A"
+    # 형식 밖의 값은 기본 보이스로
+    assert f("ko-KR-x/../../etc", "Zephyr", "Charon") == "ko-KR-Neural2-A"
+    assert f("ko-KR-a.b", "Zephyr", "Charon") == "ko-KR-Neural2-A"

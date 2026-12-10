@@ -35,7 +35,7 @@ uvicorn main:app --reload --host 0.0.0.0 --port 8000
 ```
 
 ### 4. 테스트
-- Swagger UI: http://127.0.0.1:8000/docs
+- Swagger UI: http://127.0.0.1:8000/docs (`API_DOCS=on` 으로 띄웠을 때만 — 기본은 꺼져 있다)
 - Health check: http://127.0.0.1:8000/health
 - 도구 호출 예시:
   ```

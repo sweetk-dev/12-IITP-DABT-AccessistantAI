@@ -43,8 +43,11 @@ GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
 # 2. 유틸리티 함수
 # =====================================================================
 def calculate_file_hash(file_path):
-    """파일 내용의 MD5 해시값을 계산하여 반환합니다 (32글자)."""
-    hasher = hashlib.md5()
+    """파일 내용의 MD5 해시값을 계산하여 반환합니다 (32글자).
+
+    바뀐 파일을 가려내는 용도다(보안 용도 아님). 저장된 값과 비교하므로 알고리즘을 바꾸면 모든 항목이 바뀐 것으로 잡힌다.
+    """
+    hasher = hashlib.md5(usedforsecurity=False)
     with open(file_path, 'rb') as afile:
         buf = afile.read()
         hasher.update(buf)
