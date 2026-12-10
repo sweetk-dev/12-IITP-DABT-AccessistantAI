@@ -195,15 +195,19 @@ def _same_site(request: Request) -> bool:
     Basic 자격은 브라우저가 다른 사이트에서 보낸 요청에도 실어 보낸다. 다른 사이트의 화면이
     관리자 브라우저를 빌려 정책 반영·삭제를 부르지 못하게, Origin(없으면 Referer)의 호스트가
     요청의 Host 와 같을 때만 받는다. 둘 다 없는 요청(명령행 도구)은 자격 확인만으로 받는다.
+    포트는 비교하지 않는다 — 앞단 프록시가 Host 를 포트 없이 넘기는 구성(`proxy_set_header Host $host`)에서는
+    표준이 아닌 포트로 연 화면의 Origin(`호스트:포트`)과 Host 가 포트만 달라 같은 화면의 요청까지 막힌다.
     """
     src = request.headers.get("origin") or request.headers.get("referer")
     if not src:
         return True
-    host = (request.headers.get("x-forwarded-host") or request.headers.get("host") or "").split(",")[0].strip().lower()
+    host = (request.headers.get("x-forwarded-host") or request.headers.get("host") or "").split(",")[0].strip()
     try:
-        return bool(host) and (urlsplit(src).netloc or "").lower() == host
+        want = urlsplit("//" + host).hostname if host else None
+        got = urlsplit(src).hostname
     except ValueError:
         return False
+    return bool(want) and bool(got) and got.lower() == want.lower()
 
 
 def require_admin(request: Request) -> str:
