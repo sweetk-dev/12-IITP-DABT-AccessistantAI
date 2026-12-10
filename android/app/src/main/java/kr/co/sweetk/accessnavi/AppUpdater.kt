@@ -2,17 +2,22 @@ package kr.co.sweetk.accessnavi
 
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
-import android.provider.Settings
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
+import android.util.Log
 import android.widget.Toast
-import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.GeneralSecurityException
 import java.security.MessageDigest
+import org.json.JSONException
+import org.json.JSONObject
 
 /**
  * 앱 업데이트 — 서비스 서버에 올려 둔 배포본 정보(/app/latest.json)를 보고 새 버전이 있으면
@@ -49,10 +54,19 @@ object AppUpdater {
                 } else {
                     working = false
                 }
-            } catch (_: Exception) {
-                working = false          // 확인 실패는 조용히 넘긴다 — 다음 실행 때 다시 본다
+            } catch (e: IOException) {
+                checkFailed(e)           // 확인 실패는 다음 실행 때 다시 본다
+            } catch (e: JSONException) {
+                checkFailed(e)
+            } catch (e: SecurityException) {
+                checkFailed(e)
             }
         }.start()
+    }
+
+    private fun checkFailed(e: Exception) {
+        working = false
+        Log.w(TAG, "update check failed: " + e.javaClass.simpleName)
     }
 
     private data class Info(val versionCode: Int, val versionName: String, val file: String,
@@ -133,15 +147,27 @@ object AppUpdater {
                 ui.post {
                     if (!activity.isFinishing && !activity.isDestroyed) installFile(activity, out)
                 }
-            } catch (_: Exception) {
-                out.delete()
-                ui.post { Toast.makeText(app, "업데이트를 내려받지 못했습니다. 다음에 다시 시도합니다.", Toast.LENGTH_LONG).show() }
+            } catch (e: IOException) {
+                downloadFailed(app, out, e)
+            } catch (e: IllegalStateException) {
+                downloadFailed(app, out, e)          // 응답 코드·크기 상한·해시 불일치
+            } catch (e: GeneralSecurityException) {
+                downloadFailed(app, out, e)
+            } catch (e: SecurityException) {
+                downloadFailed(app, out, e)
             } finally {
                 working = false
             }
         }.start()
     }
 
+    private fun downloadFailed(app: android.content.Context, out: File, e: Exception) {
+        Log.w(TAG, "update download failed: " + e.javaClass.simpleName)
+        out.delete()
+        ui.post { Toast.makeText(app, "업데이트를 내려받지 못했습니다. 다음에 다시 시도합니다.", Toast.LENGTH_LONG).show() }
+    }
+
+    private const val TAG = "AppUpdater"
     private const val MAX_APK_BYTES = 80L * 1024 * 1024
 
     private fun sha256(f: File): String {
@@ -184,7 +210,9 @@ object AppUpdater {
             try {
                 activity.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                     Uri.parse("package:" + activity.packageName)))
-            } catch (_: Exception) {}
+            } catch (e: ActivityNotFoundException) {
+                Log.w(TAG, "unknown-sources settings not available", e)
+            }
             return
         }
         val view = Intent(Intent.ACTION_VIEW)
@@ -193,9 +221,16 @@ object AppUpdater {
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         try {
             activity.startActivity(view)
-        } catch (_: Exception) {
-            Toast.makeText(activity, "설치 화면을 열지 못했습니다.", Toast.LENGTH_LONG).show()
+        } catch (e: ActivityNotFoundException) {
+            installFailed(activity, e)
+        } catch (e: SecurityException) {
+            installFailed(activity, e)
         }
+    }
+
+    private fun installFailed(activity: Activity, e: RuntimeException) {
+        Log.w(TAG, "installer not opened: " + e.javaClass.simpleName)
+        Toast.makeText(activity, "설치 화면을 열지 못했습니다.", Toast.LENGTH_LONG).show()
     }
 }
 

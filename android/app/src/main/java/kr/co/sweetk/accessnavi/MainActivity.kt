@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -16,6 +17,8 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import android.text.InputType
+import android.util.AndroidRuntimeException
+import android.util.Log
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
@@ -31,8 +34,8 @@ import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
-import android.webkit.WebViewDatabase
 import android.webkit.WebViewClient
+import android.webkit.WebViewDatabase
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -239,7 +242,7 @@ class MainActivity : Activity() {
         if (intent.action != Intent.ACTION_VIEW || d.scheme != "accessnavi" || d.host != "navi") return null
         val b = Uri.Builder()
         for (k in HANDOFF_KEYS) {
-            val v = try { d.getQueryParameter(k) } catch (_: Exception) { null }
+            val v = try { d.getQueryParameter(k) } catch (_: UnsupportedOperationException) { null }
             if (!v.isNullOrEmpty() && v.length <= 200) b.appendQueryParameter(k, v)
         }
         return b.build().encodedQuery?.takeIf { it.isNotEmpty() }
@@ -297,7 +300,11 @@ class MainActivity : Activity() {
                     "tel" -> startActivity(Intent(Intent.ACTION_DIAL, u))
                     "http", "https" -> startActivity(Intent(Intent.ACTION_VIEW, u))
                 }
-            } catch (_: Exception) {}
+            } catch (e: ActivityNotFoundException) {
+                Log.w(LOG_TAG, "no app for external link: " + u.scheme)
+            } catch (e: SecurityException) {
+                Log.w(LOG_TAG, "external link refused: " + u.scheme)
+            }
             return true
         }
 
@@ -513,7 +520,9 @@ class MainActivity : Activity() {
             try {
                 if (granted(Manifest.permission.RECORD_AUDIO)) req.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
                 else req.deny()
-            } catch (_: Exception) {}
+            } catch (e: IllegalStateException) {
+                Log.w(LOG_TAG, "web permission already answered")   // 화면이 그 사이 요청을 거둔 경우
+            }
         }
         pendingGeo?.let { (origin, cb) ->
             pendingGeo = null
@@ -537,7 +546,13 @@ class MainActivity : Activity() {
             .setPositiveButton("로그아웃") { _, _ ->
                 setBusy(false)
                 Prefs.clearLogin(this)
-                try { WebViewDatabase.getInstance(this).clearHttpAuthUsernamePassword() } catch (_: Exception) {}
+                try {
+                    WebViewDatabase.getInstance(this).clearHttpAuthUsernamePassword()
+                } catch (e: IllegalStateException) {
+                    Log.w(LOG_TAG, "web auth store not cleared: " + e.javaClass.simpleName)
+                } catch (e: AndroidRuntimeException) {
+                    Log.w(LOG_TAG, "web engine unavailable: " + e.javaClass.simpleName)   // 화면 엔진 패키지가 없는 기기
+                }
                 // 화면 엔진이 기억한 계정은 프로세스가 끝나야 지워진다 — 앱을 완전히 닫는다
                 finishAndRemoveTask()
                 handler.postDelayed({ Process.killProcess(Process.myPid()) }, 800)
@@ -585,6 +600,7 @@ class MainActivity : Activity() {
     }
 
     companion object {
+        private const val LOG_TAG = "MainActivity"
         private const val REQ_START = 1
         private const val REQ_MIC = 2
         private const val REQ_GEO = 3
