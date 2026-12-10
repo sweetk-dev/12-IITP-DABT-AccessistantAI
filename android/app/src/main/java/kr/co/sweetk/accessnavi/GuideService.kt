@@ -13,6 +13,7 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.util.Log
 
 /**
  * 길안내가 진행되는 동안 떠 있는 포그라운드 서비스.
@@ -33,10 +34,13 @@ class GuideService : Service() {
         }
         try {
             startAsForeground()
-        } catch (e: Exception) {
-            // 권한이 없거나 화면이 보이지 않는 상태에서 시작된 경우 — 안내는 화면이 켜진 동안만 이어진다
-            stopSelf()
-            return START_NOT_STICKY
+        } catch (e: IllegalStateException) {
+            // 화면이 보이지 않는 상태에서 시작된 경우(ForegroundServiceStartNotAllowedException 포함) — 안내는 화면이 켜진 동안만 이어진다
+            return notStarted(e)
+        } catch (e: SecurityException) {
+            return notStarted(e)              // 권한이 없는 경우
+        } catch (e: IllegalArgumentException) {
+            return notStarted(e)
         }
         if (wakeLock == null) {
             val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
@@ -74,12 +78,16 @@ class GuideService : Service() {
             val mic = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && hasMic(this))
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
             // 둘 다 → 위치만 → 마이크만 순으로 시도한다(한 종류가 거부돼도 나머지로 유지)
-            var last: Exception? = null
+            var last: RuntimeException? = null
             for (types in listOf(loc or mic, loc, mic).filter { it != 0 }.distinct()) {
                 try {
                     startForeground(NOTIF_ID, n, types)
                     return
-                } catch (e: Exception) {
+                } catch (e: IllegalStateException) {
+                    last = e
+                } catch (e: SecurityException) {
+                    last = e
+                } catch (e: IllegalArgumentException) {
                     last = e
                 }
             }
@@ -89,14 +97,21 @@ class GuideService : Service() {
         }
     }
 
+    private fun notStarted(e: RuntimeException): Int {
+        Log.w(TAG, "foreground start refused: " + e.javaClass.simpleName)
+        stopSelf()
+        return START_NOT_STICKY
+    }
+
     override fun onDestroy() {
         running = false
-        try { wakeLock?.let { if (it.isHeld) it.release() } } catch (_: Exception) {}
+        wakeLock?.let { if (it.isHeld) it.release() }
         wakeLock = null
         super.onDestroy()
     }
 
     companion object {
+        private const val TAG = "GuideService"
         private const val CHANNEL = "guide"
         private const val NOTIF_ID = 11
         private const val MAX_HOLD_MS = 4L * 60 * 60 * 1000   // 안내 1회 상한 — 깜빡 켜 둔 채로 배터리를 다 쓰지 않게
@@ -120,13 +135,22 @@ class GuideService : Service() {
                 // 약속이라, 권한·상태 문제로 올리지 못하면 시스템이 앱을 죽인다. 화면이 보이는 동안에는
                 // startService 가 허용되고, 올리기에 실패해도 서비스만 조용히 끝난다.
                 ctx.startService(i)
-            } catch (_: Exception) {
+            } catch (e: IllegalStateException) {
                 // 화면이 보이지 않는 상태에서는 시작할 수 없다 — 다음에 화면이 켜졌을 때 다시 시도된다
+                Log.w(TAG, "service start deferred: " + e.javaClass.simpleName)
+            } catch (e: SecurityException) {
+                Log.w(TAG, "service start refused: " + e.javaClass.simpleName)
             }
         }
 
         fun stop(ctx: Context) {
-            try { ctx.stopService(Intent(ctx, GuideService::class.java)) } catch (_: Exception) {}
+            try {
+                ctx.stopService(Intent(ctx, GuideService::class.java))
+            } catch (e: IllegalStateException) {
+                Log.w(TAG, "service stop failed: " + e.javaClass.simpleName)
+            } catch (e: SecurityException) {
+                Log.w(TAG, "service stop refused: " + e.javaClass.simpleName)
+            }
         }
     }
 }

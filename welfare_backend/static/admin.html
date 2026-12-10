@@ -330,6 +330,8 @@
 </div>
 
 <script>
+/* 실패해도 화면 흐름은 그대로 두는 보조 동작 — 실패는 콘솔 기록으로 남긴다 */
+function _ign(e){ if(window.console) console.debug("[ignored]", e); }
 const SAPI="/admin/api/staging", PAPI="/admin/api/policy", PLIST="/admin/api/policies";
 const MAPI="/admin/api/mobility";
 let current=null, editingId=null;
@@ -880,7 +882,7 @@ async function loadUnresolved(reset){
     const sel=document.getElementById("uReason"); (sm.reasons||[]).forEach(r=>{ const o=document.createElement("option"); o.value=r; o.textContent=r+(sm.by_reason&&sm.by_reason[r]?` (${sm.by_reason[r]})`:""); sel.appendChild(o); });
     if(sm.by_reflected) uReflectedCounts=sm.by_reflected;
     if(sm.by_tier){ const ts=document.getElementById("uTier"); [...ts.options].forEach(o=>{ if(o.value && sm.by_tier[o.value]!=null) o.textContent=o.textContent.replace(/ \(\d+\)$/,"")+` (${sm.by_tier[o.value]})`; }); }
-    uReasonsLoaded=true; }catch(e){} }
+    uReasonsLoaded=true; }catch(e){ _ign(e); } }
   const days=document.getElementById("uDays").value, reason=document.getElementById("uReason").value;
   const tier=document.getElementById("uTier").value;
   const showDel=document.getElementById("uShowDeleted").checked;
@@ -943,7 +945,7 @@ async function runDiscovery(){
     for(let i=0;i<40;i++){
       await new Promise(function(r){ setTimeout(r,3000); });
       try{ const s2=await (await fetch(OAPI+"/status")).json(); const d=s2.discovery||{};
-        if(d.running===false){ out=d.last_output; break; } }catch(e){}
+        if(d.running===false){ out=d.last_output; break; } }catch(e){ _ign(e); }
     }
     if(btn){ btn.disabled=false; btn.textContent=orig||"지금 발굴 실행"; }
     let msg="발굴 완료";
@@ -952,7 +954,7 @@ async function runDiscovery(){
       if(o.error) msg="발굴 오류: "+o.error;
       else if(o.note) msg="발굴 완료 — "+o.note;
       else msg="발굴 완료 — 군집 "+(o.clusters||0)+" · 신규 후보 "+(o.new_candidates||0)+" · 기존 보강(gap) "+(o.gap_staged||0)+"건";
-    }catch(e){}
+    }catch(e){ _ign(e); }
     alert(msg);
     loadOps(); loadDiscovery();
   }catch(e){ alert("오류: "+e); if(btn){ btn.disabled=false; btn.textContent=orig||"지금 발굴 실행"; } }
@@ -998,7 +1000,7 @@ async function enrichCand(){
   eb.disabled=true; ab.disabled=true;
   setMsg("dmodalmsg","재보강 시작… 외부검색으로 핵심정보를 채웁니다(최대 2~3분, 자동 갱신)");
   // 백그라운드 처리 요청(즉시 반환) — POST 응답은 신뢰하지 않고 상태를 폴링(프록시 타임아웃 회피)
-  try{ await fetch(DAPI+"/candidate/"+cid+"/enrich",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({draft_item:draft})}); }catch(e){}
+  try{ await fetch(DAPI+"/candidate/"+cid+"/enrich",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({draft_item:draft})}); }catch(e){ _ign(e); }
   let fin=false;
   for(let i=0;i<45;i++){
     await _sleep(4000);
@@ -1177,12 +1179,12 @@ function quickSel(kind){
   updateBulkCount();
 }
 async function applyOnePid(pid, reingest){
-  let d=null; try{ d=await (await fetch(SAPI+"/"+pid)).json(); }catch(e){}
+  let d=null; try{ d=await (await fetch(SAPI+"/"+pid)).json(); }catch(e){ _ign(e); }
   if(d && d.regression && d.regression.length) return {skipped:true, reason:'회귀 차단'};
   if(d && d.schema_ok===false) return {skipped:true, reason:'스키마 오류'};
   const keys=(d && d.diffs)?d.diffs.filter(function(x){return !x.is_meta;}).map(function(x){return x.key;}):[];
   const res=await fetch(SAPI+"/"+pid+"/apply",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({selected_keys:keys,reingest:reingest})});
-  const raw=await res.text(); let j=null; try{ j=JSON.parse(raw); }catch(e){}
+  const raw=await res.text(); let j=null; try{ j=JSON.parse(raw); }catch(e){ _ign(e); }
   if(res.ok && j && j.ok!==false) return {ok:true};
   if(!j) return {ok:false, reason:'서버 지연(비정상 응답) — 새로고침 후 확인'};
   return {ok:false, reason:((j.detail&&j.detail.error)||j.error||('HTTP '+res.status))};

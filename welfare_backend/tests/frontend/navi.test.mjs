@@ -1863,7 +1863,7 @@ check("상담 마이크 게이트: 상담원 음성 중·직후엔 지속 발화
   check("같은 문장의 합성 요청은 한 번만 나간다 / 모바일은 브라우저 STT 를 쓰지 않는다 (소스 레벨 가드)", () => {
     assert.match(HTML, /if\(ttsPending\[key\]\) return ttsPending\[key\];/);
     assert.match(HTML, /if \(isMobileUA\(\)\) return false;/);
-    assert.match(HTML, /try\{ prefetchTts\(\); \}catch\(e\)\{\}/, "경로 표시 시점 프리페치 없음");
+    assert.match(HTML, /try\{ prefetchTts\(\); \}catch\(e\)\{ _ign\(e\); \}/, "경로 표시 시점 프리페치 없음");
   });
   NV.resetTrip(); NV.speak("정리");   // 대기열·타이머 정리
   window.fetch = prevFetch3; window.Date.now = realNow2;
@@ -3516,7 +3516,7 @@ check("시트 손잡이가 시트 맨 위에 붙고(위 여백 0) 상하 간격�
   check("상담원 음성 대기 수·보류 배선 (소스 레벨 가드, #359)", () => {
     assert.match(HTML, /aiQueued\+\+;\s*pendingPlayback = pendingPlayback\.then/);
     assert.match(HTML, /\} finally \{ aiQueued = Math\.max\(0, aiQueued - 1\); \}/);
-    assert.match(HTML, /if \(aiHeld\) \{ try \{ playbackCtx\.suspend\(\); \} catch \(e\) \{\} \}/);
+    assert.match(HTML, /if \(aiHeld\) \{ try \{ playbackCtx\.suspend\(\); \} catch \(e\) \{ _ign\(e\); \} \}/);
     assert.match(HTML, /var chimeMs = \(kind === "step"\) \? _playChime\(\) : 0;/);
   });
 }
@@ -3778,7 +3778,7 @@ check("시트 손잡이가 시트 맨 위에 붙고(위 여백 0) 상하 간격�
     assert.ok(window.document.querySelector(".navi-askbar").classList.contains("hearing"));
   });
   check("WS user_transcript 가 길안내 화면으로 이어진다 (소스 가드)", () => {
-    assert.match(HTML, /appendUserTranscript\(msg\.content\);\s*\/\/[^\n]*\n\s*try \{ if \(window\.NAVI && window\.NAVI\.onUserText\) window\.NAVI\.onUserText\(msg\.content\); \} catch \(e\) \{\}/);
+    assert.match(HTML, /appendUserTranscript\(msg\.content\);\s*\/\/[^\n]*\n\s*try \{ if \(window\.NAVI && window\.NAVI\.onUserText\) window\.NAVI\.onUserText\(msg\.content\); \} catch \(e\) \{ _ign\(e\); \}/);
     assert.match(HTML, /\.navi-askbar\.hearing \.field\{border-color:#16A34A;/);
   });
   // 목록 단계 — 손잡이 하나로 접힘 → 1단계 → 2단계(크게) → 접힘 (v2.17.0)
