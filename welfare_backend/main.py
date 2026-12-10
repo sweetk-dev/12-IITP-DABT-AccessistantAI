@@ -499,7 +499,8 @@ async def _gcloud_synthesize(text: str, voice_name: str) -> bytes:
 
 def _tts_disk_path(vname: str, text: str) -> str:
     """캐시 파일 경로. 결과가 캐시 폴더 밖이면 ValueError(호출 쪽은 캐시 없이 진행한다)."""
-    h = _hashlib.sha1(("%s|%s" % (vname, text)).encode("utf-8")).hexdigest()
+    # 캐시 파일 이름을 만드는 용도다(보안 용도 아님). 알고리즘을 바꾸면 쌓아 둔 캐시를 모두 다시 합성해야 한다.
+    h = _hashlib.sha1(("%s|%s" % (vname, text)).encode("utf-8"), usedforsecurity=False).hexdigest()
     root = os.path.normpath(_TTS_CACHE_DIR)
     p = os.path.normpath(os.path.join(root, vname, h[:2], h + ".wav"))
     if not p.startswith(root + os.sep):

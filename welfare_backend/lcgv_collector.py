@@ -21,7 +21,7 @@ import logging
 import os
 import re
 import urllib.parse
-import xml.etree.ElementTree as ET
+from defusedxml import ElementTree as ET   # 외부 응답 XML 은 엔티티 선언을 받지 않는 파서로 읽는다
 from datetime import date, datetime
 from pathlib import Path
 
