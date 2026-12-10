@@ -3,6 +3,17 @@
 <head>
 <meta charset="utf-8">
 <script>
+/* 화면 보조 동작(포커스·권한 조회·기록 전송 등)이 실패해도 화면 흐름은 그대로 둔다.
+   실패는 버리지 않고 여기로 모은다 — 주소에 ?debug=1 을 붙여 열면 콘솔에 남는다. */
+window.__DBG = /[?&]debug=1(?:&|$)/.test(location.search || "");
+window._ign = function (e) { if (window.__DBG && window.console) console.debug("[ignored]", e); };
+/* 화면이 만드는 식별자(세션·녹음·기록)용 난수 — 보안 난수 생성기(crypto.getRandomValues)를 쓴다 */
+window._rid = function (n) {
+  var a = new Uint8Array(n), out = "", i;
+  window.crypto.getRandomValues(a);
+  for (i = 0; i < n; i++) out += (a[i] % 36).toString(36);
+  return out;
+};
 /* 배포 기준 경로 (v2.1.0) — 이 화면은 사이트 루트 바로 아래 주소(…/static/accessistant.html, …/navi, …/policy)에서도,
    하위 경로(예: https://www.sweetk.ai/iitp/accessistantai/navi)에서도 열린다.
    화면 주소의 앞부분을 떼어 APP_BASE 에 두고, 서버로 보내는 주소(API·WebSocket·정적 파일)는
@@ -562,11 +573,11 @@ window.__HANDOFF=(function(){
   function isAndroid(){ return /Android/i.test(navigator.userAgent); }
   function open(h){
     var u=isAndroid()?appUrl(h):webUrl(h);
-    try{ if(window.__CHAT&&window.__CHAT.hold) window.__CHAT.hold(true,"handoff"); }catch(e){}
+    try{ if(window.__CHAT&&window.__CHAT.hold) window.__CHAT.hold(true,"handoff"); }catch(e){ _ign(e); }
     try{
       if(isAndroid()) location.href=u;
       else { var w=window.open(u,"_blank"); if(!w) location.href=u; }
-    }catch(e){}
+    }catch(e){ _ign(e); }
     return u;
   }
   return {open:open, webUrl:webUrl, appUrl:appUrl, query:query};
@@ -582,7 +593,7 @@ window.__HANDOFF=(function(){
     var c=el("controls");
     return !!(c&&c.classList.contains("active")) || nb;
   }
-  function arm(){ if(armed||window.__APP_SHELL) return; try{ history.pushState({acc:1},""); armed=true; }catch(e){} }
+  function arm(){ if(armed||window.__APP_SHELL) return; try{ history.pushState({acc:1},""); armed=true; }catch(e){ _ign(e); } }
   function disarm(){ if(!armed) return; armed=false; skip=true; try{ history.back(); }catch(e){ skip=false; } }
   window.__BACK={arm:arm, disarm:disarm, armed:function(){return armed;}, busy:busy};
   // 앱 안에서는 상담·안내 중인지 앱에 알려, 화면이 꺼지거나 다른 앱으로 가도 안내가 이어지게 한다 (v2.0.0)
@@ -594,7 +605,7 @@ window.__HANDOFF=(function(){
       var nm=el("naviEndModal");
       if(b&&!armed) arm(); else if(!b&&armed&&!(nm&&!nm.hidden)) disarm();
     }
-    if(b!==_lastBusy){ _lastBusy=b; if(window.AccessNaviApp&&window.AccessNaviApp.setBusy){ try{ window.AccessNaviApp.setBusy(b); }catch(e){} } }
+    if(b!==_lastBusy){ _lastBusy=b; if(window.AccessNaviApp&&window.AccessNaviApp.setBusy){ try{ window.AccessNaviApp.setBusy(b); }catch(e){ _ign(e); } } }
   },1000);
   // 이동경로 안내 — 세션이 끊긴 채 화면에 머물러 있으면(오래 말이 없어 끝난 경우 등) 화면을 만질 때 조용히 다시 붙는다 (v2.0.2)
   var _reconnAt=0;
@@ -604,7 +615,7 @@ window.__HANDOFF=(function(){
     if(!c||c.classList.contains("active")||!nv||!nv.classList.contains("active")) return false;
     if(!window.__naviStarted||Date.now()-_reconnAt<4000) return false;
     // 이미 붙어 있거나 다시 붙는 중이면 건드리지 않는다
-    try{ var n=(window.__CHAT&&window.__CHAT._net)?window.__CHAT._net():{}; if(n.open||n.reconnecting) return false; }catch(e){}
+    try{ var n=(window.__CHAT&&window.__CHAT._net)?window.__CHAT._net():{}; if(n.open||n.reconnecting) return false; }catch(e){ _ign(e); }
     _reconnAt=Date.now();
     window.__sessionMode="navi"; window.__skipGreeting=true;
     var b=document.querySelector(window.__textOnly?".agent-btn.male":".agent-btn.female");
@@ -625,8 +636,8 @@ window.__HANDOFF=(function(){
     if(!busy()) return;                                       // 상담·안내 중이 아니면 그대로 둔다
     arm();
     var navi=el("view-navi");
-    if(navi&&navi.classList.contains("active")&&nm){ nm.hidden=false; var c=el("naviEndCancelBtn"); if(c) try{c.focus();}catch(e){} }
-    else if(em){ em.hidden=false; var c2=el("endCancelBtn"); if(c2) try{c2.focus();}catch(e){} }
+    if(navi&&navi.classList.contains("active")&&nm){ nm.hidden=false; var c=el("naviEndCancelBtn"); if(c) try{c.focus();}catch(e){ _ign(e); } }
+    else if(em){ em.hidden=false; var c2=el("endCancelBtn"); if(c2) try{c2.focus();}catch(e){ _ign(e); } }
   });
 })();
 function chatDayLabel(){var d=new Date();return d.getFullYear()+"\ub144 "+(d.getMonth()+1)+"\uc6d4 "+d.getDate()+"\uc77c";}
@@ -669,9 +680,9 @@ function chatDayLabel(){var d=new Date();return d.getFullYear()+"\ub144 "+(d.get
         // 이동·관광 모드도 상담 세션 위에서 동작한다(대화 컨텍스트 공유).
         (async function(){
           var g=false;
-          try{ if(navigator.permissions&&navigator.permissions.query){ var st=await navigator.permissions.query({name:"microphone"}); g=(st.state==="granted"); } }catch(e){}
+          try{ if(navigator.permissions&&navigator.permissions.query){ var st=await navigator.permissions.query({name:"microphone"}); g=(st.state==="granted"); } }catch(e){ _ign(e); }
           // 앱 안에서는 브라우저식 권한 조회가 맞지 않는다 — 앱이 받은 권한을 따른다 (v2.0.0)
-          try{ if(window.AccessNaviApp&&window.AccessNaviApp.micGranted) g=!!window.AccessNaviApp.micGranted(); }catch(e){}
+          try{ if(window.AccessNaviApp&&window.AccessNaviApp.micGranted) g=!!window.AccessNaviApp.micGranted(); }catch(e){ _ign(e); }
           window.__sessionMode="navi";   // 길안내 화면 시작 — 백엔드가 경로 안내용 인사말 사용
           window.__skipGreeting=!!(window.NAVI&&window.NAVI.pendingStart&&window.NAVI.pendingStart());
           if(g){ setVoiceMode("female"); connect("female",false); } else { connect("male",true); }
@@ -681,7 +692,7 @@ function chatDayLabel(){var d=new Date();return d.getFullYear()+"\ub144 "+(d.get
         return;
       }
       if(go==="text"){window.__sessionMode="";connect("male",true);}
-      else if(go==="mic"){window.__sessionMode="";pendingVoice=el.getAttribute("data-voice");setVoiceMode(pendingVoice);(async function(){var g=false;try{if(navigator.permissions&&navigator.permissions.query){var st=await navigator.permissions.query({name:"microphone"});g=(st.state==="granted");}}catch(e){}if(g){connect(pendingVoice,false);}else{show("view-mic");}})();}
+      else if(go==="mic"){window.__sessionMode="";pendingVoice=el.getAttribute("data-voice");setVoiceMode(pendingVoice);(async function(){var g=false;try{if(navigator.permissions&&navigator.permissions.query){var st=await navigator.permissions.query({name:"microphone"});g=(st.state==="granted");}}catch(e){ _ign(e); }if(g){connect(pendingVoice,false);}else{show("view-mic");}})();}
     });
   });
   // mic-permission buttons
@@ -734,7 +745,7 @@ function chatDayLabel(){var d=new Date();return d.getFullYear()+"\ub144 "+(d.get
       var sp=document.getElementById("view-splash"); if(sp){ var sh=sp.querySelector("h1"), se=sp.querySelector(".en"), spp=sp.querySelector("p");
         if(sh) sh.textContent="이동경로 추천"; if(se) se.textContent="AccessNavi"; if(spp) spp.textContent="휠체어 이용자를 위한 무장애 길안내"; }
       if(lab) lab.textContent="길안내 시작";
-      try{ document.title="이동경로 안내"; }catch(e){}
+      try{ document.title="이동경로 안내"; }catch(e){ _ign(e); }
       if(!window.__APP_SHELL) showAppDownload();   // 앱이 없어 웹으로 열렸을 때 — 최신 앱 설치 파일 링크 (v2.10.0)
     } else if(lab){
       lab.textContent="이동경로 안내 (앱 열기)";
@@ -776,7 +787,7 @@ function chatDayLabel(){var d=new Date();return d.getFullYear()+"\ub144 "+(d.get
   function enable(){
     var d = new Date();
     T.rid = "t" + d.getFullYear() + pad(d.getMonth()+1) + pad(d.getDate()) + pad(d.getHours()) + pad(d.getMinutes())
-          + pad(d.getSeconds()) + "_" + Math.random().toString(36).slice(2, 8);
+          + pad(d.getSeconds()) + "_" + _rid(6);
     T.enabled = true;
     var q = [], dropped = 0, flushing = false, EV_MAX = 3000;
     function flush(){
@@ -797,7 +808,7 @@ function chatDayLabel(){var d=new Date();return d.getFullYear()+"\ub144 "+(d.get
         q.push(e);
         if (q.length > EV_MAX){ dropped += q.length - EV_MAX; q = q.slice(q.length - EV_MAX); }
         if (q.length >= 40) flush();
-      }catch(err){}
+      }catch(err){ _ign(err); }
     };
     setInterval(flush, 5000);
     window.addEventListener("pagehide", function(){
@@ -805,14 +816,14 @@ function chatDayLabel(){var d=new Date();return d.getFullYear()+"\ub144 "+(d.get
         if (q.length && navigator.sendBeacon)
           navigator.sendBeacon(withBase("/api/v1/trial/events"),
             new Blob([JSON.stringify({rid:T.rid, events:q.splice(0, 400)})], {type:"application/json"}));
-      }catch(err){}
+      }catch(err){ _ign(err); }
     });
 
     // ── 마이크 연속 녹음 ──
     var mr = null, aq = [], aqBytes = 0, AQ_MAX = 40 * 1024 * 1024, pumping = false;
     function pickMime(){
       var c = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus", "audio/mp4"];
-      for (var i = 0; i < c.length; i++){ try{ if (MediaRecorder.isTypeSupported(c[i])) return c[i]; }catch(err){} }
+      for (var i = 0; i < c.length; i++){ try{ if (MediaRecorder.isTypeSupported(c[i])) return c[i]; }catch(err){ _ign(err); } }
       return "";
     }
     function pump(){
@@ -838,7 +849,7 @@ function chatDayLabel(){var d=new Date();return d.getFullYear()+"\ub144 "+(d.get
         var mime = pickMime();
         var opts = {audioBitsPerSecond: 32000};
         if (mime) opts.mimeType = mime;
-        var rec = "r" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+        var rec = "r" + Date.now().toString(36) + _rid(3);
         var t0 = Date.now(), seq = 0;
         var m = new MediaRecorder(stream, opts);
         m.ondataavailable = function(e){
@@ -851,7 +862,7 @@ function chatDayLabel(){var d=new Date();return d.getFullYear()+"\ub144 "+(d.get
               T.ev("mic_part_dropped", {rec:old.rec, seq:old.seq});
             }
             pump();
-          }catch(err){}
+          }catch(err){ _ign(err); }
         };
         m.onerror = function(){ T.ev("mic_rec_error", {rec:rec}); };
         m.start(10000);
@@ -862,7 +873,7 @@ function chatDayLabel(){var d=new Date();return d.getFullYear()+"\ub144 "+(d.get
     T.detachMic = function(){
       try{
         if (mr && mr.state !== "inactive"){ mr.stop(); T.ev("mic_rec_stop"); }
-      }catch(err){}
+      }catch(err){ _ign(err); }
       mr = null;
     };
     T.ev("page_open", {ua: String(navigator.userAgent || "").slice(0, 160)});
@@ -896,9 +907,9 @@ function chatDayLabel(){var d=new Date();return d.getFullYear()+"\ub144 "+(d.get
      권한이 이미 허용돼 있으면 바로 한 번 측위한다. 아직 묻지 않은 상태(prompt)면 화면 밖에서 조용히 막히는 일이 있어
      (설치 앱엔 주소창이 없어 크롬의 조용한 권한 표시가 보이지 않는다) 서버에는 '지금은 없음'을 바로 알리고,
      대화창에 [📍 현재 위치 사용] 버튼을 띄운다 — 사람이 누른 동작에서 요청하면 권한 창이 뜬다. 결과는 실증 기록에 남긴다. */
-  const trEv = (t, d) => { try { if (window.__TRIAL) window.__TRIAL.ev(t, d || {}); } catch (e) {} };
-  const sendJ = (o) => { try { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); } catch (e) {} };
-  const geoState = async () => { try { if (navigator.permissions && navigator.permissions.query) return (await navigator.permissions.query({ name: "geolocation" })).state; } catch (e) {} return "unknown"; };
+  const trEv = (t, d) => { try { if (window.__TRIAL) window.__TRIAL.ev(t, d || {}); } catch (e) { _ign(e); } };
+  const sendJ = (o) => { try { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); } catch (e) { _ign(e); } };
+  const geoState = async () => { try { if (navigator.permissions && navigator.permissions.query) return (await navigator.permissions.query({ name: "geolocation" })).state; } catch (e) { _ign(e); } return "unknown"; };
   async function onLocationRequest() {
     if (!navigator.geolocation) { trEv("loc_req", { state: "none" }); sendJ({ type: "location_unavailable" }); return; }
     const st = await geoState();
@@ -1043,7 +1054,7 @@ function chatDayLabel(){var d=new Date();return d.getFullYear()+"\ub144 "+(d.get
     if (activeAiText) lastAiText = activeAiText;
     // 확정된 답변 텍스트를 카드(제목·단락·체크항목·유의사항)로 다시 렌더한다.
     if (activeAiBubble && activeAiText && window.renderAnswerCard) {
-      try { window.renderAnswerCard(activeAiBubble._textNode, activeAiText); } catch (e) {}
+      try { window.renderAnswerCard(activeAiBubble._textNode, activeAiText); } catch (e) { _ign(e); }
     }
     if (activeAiBubble) lastAiBubble = activeAiBubble;
     activeAiBubble = null; activeAiText = "";
@@ -1074,7 +1085,7 @@ function chatDayLabel(){var d=new Date();return d.getFullYear()+"\ub144 "+(d.get
   };
   // 테스트 노출 (NAVI._internals 와 같은 목적 — jsdom 이 WS 없이 카드 배치를 검증)
   window.__CHAT = { appendAiTranscript, finalizeAiBubble, applyAnswerCard, aiAudioActive: () => aiAudioActive(), aiBusy: () => aiBusy(), holdAi: (on) => holdAi(on),
-    dropTurn: () => { dropAiUntil = Date.now() + DROP_TURN_MAX_MS; try { stopAllPlayback(); } catch (e) {} trialEv("ai_drop_turn", {}); } };
+    dropTurn: () => { dropAiUntil = Date.now() + DROP_TURN_MAX_MS; try { stopAllPlayback(); } catch (e) { _ign(e); } trialEv("ai_drop_turn", {}); } };
 
   // ────── 폴백(서버 음성 없음) 시 기기 내장 음성으로 답변 낭독 (접근성) ──────
   // Gemini 정상 모드는 서버가 audio 를 보내므로 turnHadAudio=true → 동작 안 함.
@@ -1091,7 +1102,7 @@ function chatDayLabel(){var d=new Date();return d.getFullYear()+"\ub144 "+(d.get
   // 기기 내장 음성 즉시 중단 (#217) — 서버 음성 도착·사용자 개입 시 호출.
   // 중첩 재생(내장 TTS + Live 음성)과 '끊기지 않는 안내'를 모두 막는다.
   const stopLocalTts = () => {
-    try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) {}
+    try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) { _ign(e); }
     ttsSpeaking = false;
   };
   const NOTICE_TXT = "현재 음성 안내가 일시적으로 기기 내장 음성으로 제공됩니다. 평소와 음성이 다르게 들릴 수 있어요.";
@@ -1191,7 +1202,7 @@ function chatDayLabel(){var d=new Date();return d.getFullYear()+"\ub144 "+(d.get
     $("chat").appendChild(el);
     $("chat").scrollTop = $("chat").scrollHeight;
     // 넘기기 버튼은 바로 누를 수 있게 초점을 옮긴다(글을 쓰는 중이면 그대로 둔다)
-    if (handoff && document.activeElement !== $("textInput")) { try { btn.focus({ preventScroll: true }); } catch (e) {} }
+    if (handoff && document.activeElement !== $("textInput")) { try { btn.focus({ preventScroll: true }); } catch (e) { _ign(e); } }
   };
   window.__CHAT.addNaviJumpBubble = addNaviJumpBubble;   // 테스트 노출 (정의 이후에 추가)
 
@@ -1243,7 +1254,7 @@ function chatDayLabel(){var d=new Date();return d.getFullYear()+"\ub144 "+(d.get
   let interruptedFlag = false;
   // 실증 기록(#318) — 이 연결에서 받은 상담원 음성 바이트 누적. 서버 기록 파일의 위치와 1:1 로 맞는다
   let aiRecvBytes = 0;
-  const trialEv = (t, d) => { try { if (window.__TRIAL && window.__TRIAL.enabled) window.__TRIAL.ev(t, d); } catch (e) {} };
+  const trialEv = (t, d) => { try { if (window.__TRIAL && window.__TRIAL.enabled) window.__TRIAL.ev(t, d); } catch (e) { _ign(e); } };
   // 상담원 음성 재생기 진단 (v2.35.2) — 갤럭시 S22(Chrome)에서 소리가 났다 안 났다 한다. 재생기를 만들 때와 상태가 바뀔 때를
   // 실증 기록(참여자 계정)에 남긴다. 주소에 ?pb=native 를 붙이면 시험용으로 재생기를 기기 기본 표본율로 한 번만 만들어
   // 끊김(중단) 때도 닫지 않고 계속 쓴다 — 기본 동작은 그대로다.
@@ -1252,8 +1263,8 @@ function chatDayLabel(){var d=new Date();return d.getFullYear()+"\ub144 "+(d.get
     const C = window.AudioContext || window.webkitAudioContext;
     const ctx = PB_MODE === "native" ? new C() : new C({ sampleRate: rate });
     trialEv("ai_ctx", { rate: ctx.sampleRate, state: ctx.state, pb: PB_MODE || "-", base: ctx.baseLatency, out: ctx.outputLatency });
-    try { ctx.onstatechange = () => trialEv("ai_ctx_state", { state: ctx.state }); } catch (e) {}
-    if (PB_MODE === "native" && ctx.state === "suspended" && !aiHeld) { try { ctx.resume(); } catch (e) {} }
+    try { ctx.onstatechange = () => trialEv("ai_ctx_state", { state: ctx.state }); } catch (e) { _ign(e); }
+    if (PB_MODE === "native" && ctx.state === "suspended" && !aiHeld) { try { ctx.resume(); } catch (e) { _ign(e); } }
     return ctx;
   };
   let lastAiAudioEnd = 0;    // 상담원(서버) 음성 재생 종료 시각 — 잔향 게이트용
@@ -1280,7 +1291,7 @@ function chatDayLabel(){var d=new Date();return d.getFullYear()+"\ub144 "+(d.get
         playbackCtx.resume();
         trialEv("ai_hold", { on: 0 });
       }
-    } catch (e) {}
+    } catch (e) { _ign(e); }
   };
   const aiBusy = () => aiQueued > 0 || aiAudioActive();
   let lastAiText = "";   // 직전 상담원 발화 텍스트 — 에코 끝말 판정 근거
@@ -1315,7 +1326,7 @@ function chatDayLabel(){var d=new Date();return d.getFullYear()+"\ub144 "+(d.get
     if (gen !== wsGen || ws) { wsConnecting = false; return; }   // 준비하는 사이 세션이 끝났거나 이미 연결됨
     aiRecvBytes = 0;
     wsVoice = voice;
-    if (!wsSid) wsSid = "s" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+    if (!wsSid) wsSid = "s" + Date.now().toString(36) + _rid(8);
     // resume=1 은 서버에 "이어받기(인사말 생략)"를 뜻한다 — 한 번이라도 열렸던 세션의 재연결에만 붙인다.
     // 첫 소켓이 열리기 전에 닫혀 다시 시도하는 경우에는 이어받을 것이 없으므로 첫 연결과 같은 주소를 쓴다.
     const resumeQ = "&sid=" + wsSid + ((wsReconnecting && wsEverOpened) ? "&resume=1" : "");
@@ -1335,7 +1346,7 @@ function chatDayLabel(){var d=new Date();return d.getFullYear()+"\ub144 "+(d.get
       // 그 경우까지 여기서 돌아가면 컨트롤·입력창이 꺼진 채로 남아 화면이 멈춘 것처럼 보인다.
       if (wsReconnecting && wsEverOpened) {
         wsReconnecting = false; wsRetry = 0;
-        if (!micStream && !textOnly) { try { await startMic(); } catch (err) {} }
+        if (!micStream && !textOnly) { try { await startMic(); } catch (err) { _ign(err); } }
         return;
       }
       // 첫 연결 성립 — 재시도 끝에 열린 경우를 위해 재연결 상태도 함께 푼다
@@ -1363,7 +1374,7 @@ function chatDayLabel(){var d=new Date();return d.getFullYear()+"\ub144 "+(d.get
           if (!sttActive && !(echoTailActive() && looksLikeEcho(msg.content, lastAiText))) {
             appendUserTranscript(msg.content);
             // 길안내 화면에도 같은 글자를 실시간으로 — 말이 들어가고 있는지 확인용 (v2.15.0)
-            try { if (window.NAVI && window.NAVI.onUserText) window.NAVI.onUserText(msg.content); } catch (e) {}
+            try { if (window.NAVI && window.NAVI.onUserText) window.NAVI.onUserText(msg.content); } catch (e) { _ign(e); }
           }
           break;  // #105 STT 활성 시 중복 억제
         case "ui_action":       { const _act = window.NAVI ? window.NAVI.onUiAction(msg) : null; if (_act && _act.label) addNaviJumpBubble(_act.label, _act.handoff); } break;   // 지도 이동은 사용자가 버튼으로 선택 (#213)
@@ -1384,7 +1395,7 @@ function chatDayLabel(){var d=new Date();return d.getFullYear()+"\ub144 "+(d.get
           await playAudioChunk(msg.data, msg.mime_type); break;
         case "tool_call":
           // 도구 호출 칩은 사용자에게 비노출. 길안내 화면에는 '찾는 중' 표시만 켠다 (v2.0.1)
-          try { if (window.NAVI && window.NAVI.onToolCall) window.NAVI.onToolCall(msg.name); } catch (e) {}
+          try { if (window.NAVI && window.NAVI.onToolCall) window.NAVI.onToolCall(msg.name); } catch (e) { _ign(e); }
           break;
 
         case "grounding":
@@ -1476,7 +1487,7 @@ function chatDayLabel(){var d=new Date();return d.getFullYear()+"\ub144 "+(d.get
   };
   const endSessionNow = () => {
     wsNoReconnect = true;
-    if (ws) { try { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "bye" })); } catch (e) {}
+    if (ws) { try { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "bye" })); } catch (e) { _ign(e); }
               try { ws.close(); } catch (e) { ws = null; finishSession(null, false); } }
     else if (wsReconnecting || wsRetryTimer || wsConnecting) finishSession(null, false);   // 다시 붙는 중·연결 준비 중이어도 끝낸다
   };
@@ -1497,8 +1508,8 @@ function chatDayLabel(){var d=new Date();return d.getFullYear()+"\ub144 "+(d.get
     why = why || "handoff";
     if (on) {
       holds.add(why); syncHold(); micForceUntil = 0;
-      try { stopLocalTts(); } catch (e) {}
-      try { stopAllPlayback(); } catch (e) {}
+      try { stopLocalTts(); } catch (e) { _ign(e); }
+      try { stopAllPlayback(); } catch (e) { _ign(e); }
       if (why === "handoff") {
         handoffAt = Date.now(); holdWentHidden = false;
         clearTimeout(holdTimer);
@@ -1527,16 +1538,16 @@ function chatDayLabel(){var d=new Date();return d.getFullYear()+"\ub144 "+(d.get
     try {
       const got = await navigator.wakeLock.request("screen");
       if (wakeWanted) wakeLock = got;
-      else { try { got.release(); } catch (e) {} }
-    } catch (e) {} finally { wakePending = false; }
+      else { try { got.release(); } catch (e) { _ign(e); } }
+    } catch (e) { _ign(e); } finally { wakePending = false; }
   };
   // releaseAwake(): 세션 종료 때 화면 켜짐 유지를 놓는다. 진행 중인 요청이 뒤늦게 끝나도 keepAwake 가 바로 놓는다.
-  const releaseAwake = () => { wakeWanted = false; try { if (wakeLock) wakeLock.release(); } catch (e) {} wakeLock = null; };
+  const releaseAwake = () => { wakeWanted = false; try { if (wakeLock) wakeLock.release(); } catch (e) { _ign(e); } wakeLock = null; };
   // '지금 말하기' — 누르면 8초 동안 마이크 차단을 풀고 나오던 음성을 멈춘다 (v1.59.0)
   const openMicNow = () => {
     micForceUntil = Date.now() + 8000;
-    try { stopLocalTts(); } catch (e) {}
-    try { stopAllPlayback(); } catch (e) {}
+    try { stopLocalTts(); } catch (e) { _ign(e); }
+    try { stopAllPlayback(); } catch (e) { _ign(e); }
     if (window.NAVI && window.NAVI.bargeStop) window.NAVI.bargeStop();
     if (window.NAVI && window.NAVI.noteUserSpeech) window.NAVI.noteUserSpeech();
   };
@@ -1548,7 +1559,7 @@ function chatDayLabel(){var d=new Date();return d.getFullYear()+"\ub144 "+(d.get
   window.__APP = {
     onAudioFocus: (gain) => {
       holdChat(!gain, "call");
-      try { if (window.NAVI && window.NAVI.onAudioFocus) window.NAVI.onAudioFocus(!!gain); } catch (e) {}
+      try { if (window.NAVI && window.NAVI.onAudioFocus) window.NAVI.onAudioFocus(!!gain); } catch (e) { _ign(e); }
     },
   };
   window.__CHAT._net = () => ({ sid: wsSid, reconnecting: wsReconnecting, retry: wsRetry, open: !!ws, headset: micHeadset, forced: Date.now() < micForceUntil, everOpened: wsEverOpened, noReconnect: wsNoReconnect });
@@ -1602,12 +1613,12 @@ function chatDayLabel(){var d=new Date();return d.getFullYear()+"\ub144 "+(d.get
     // 주소 값은 이 기기에 기억한다 (v2.35.4) — 홈 화면에 설치한 앱은 주소 값 없이 열리므로, Chrome 에서 한 번 ?ec=off 로
     // 열어 두면 설치한 앱도 같은 방식으로 연다. ?ec=auto 로 열면 기억을 지우고 기본으로 돌아간다.
     let q = null;
-    try { q = new URLSearchParams(location.search).get("ec"); } catch (e) {}
+    try { q = new URLSearchParams(location.search).get("ec"); } catch (e) { _ign(e); }
     try {
       if (q === "auto") { localStorage.removeItem("aa_ec"); q = null; }
       else if (q === "all" || q === "on" || q === "off") localStorage.setItem("aa_ec", q);
       else q = localStorage.getItem("aa_ec");
-    } catch (e) {}
+    } catch (e) { _ign(e); }
     if (q === "all") return "all"; if (q === "on") return true; if (q === "off") return false;
     return (window.AccessNaviApp || /; wv\)/.test(navigator.userAgent || "")) ? "all" : true;
   };
@@ -1632,7 +1643,7 @@ function chatDayLabel(){var d=new Date();return d.getFullYear()+"\ub144 "+(d.get
       const st = ((micStream.getAudioTracks()[0] || {}).getSettings || (() => ({}))).call(micStream.getAudioTracks()[0]) || {};
       window.__micSettings = { ec: st.echoCancellation, ns: st.noiseSuppression, agc: st.autoGainControl, rate: st.sampleRate };
       trialEv("mic_settings", window.__micSettings);
-    } catch (e) {}
+    } catch (e) { _ign(e); }
     // 헤드셋(블루투스·유선) 마이크면 스피커 소리가 되돌아오지 않는다 — 차단 기준을 절반으로 낮춘다 (v1.59.0)
     try {
       const HS = /bluetooth|wired headset|usb|블루투스/i;
@@ -1736,21 +1747,21 @@ function chatDayLabel(){var d=new Date();return d.getFullYear()+"\ub144 "+(d.get
     };
     micNode.connect(micProcessor);
     window.__micOn = true;    // navi 질문바의 마이크 상태 표시용 (#248)
-    try { if (window.__TRIAL && window.__TRIAL.enabled) window.__TRIAL.attachMic(micStream); } catch (e) {}   // 실증 기록(#318)
+    try { if (window.__TRIAL && window.__TRIAL.enabled) window.__TRIAL.attachMic(micStream); } catch (e) { _ign(e); }   // 실증 기록(#318)
     startSTT();   // #105 실시간 자막
   };
 
   const stopMic = () => {
     window.__micOn = false;   // (#248)
-    try { if (window.__TRIAL && window.__TRIAL.enabled) window.__TRIAL.detachMic(); } catch (e) {}   // 실증 기록(#318)
+    try { if (window.__TRIAL && window.__TRIAL.enabled) window.__TRIAL.detachMic(); } catch (e) { _ign(e); }   // 실증 기록(#318)
     stopSTT();   // #105
     if (micProcessor) {
-      try { micProcessor.port.onmessage = null; } catch{}
-      try { micProcessor.disconnect(); } catch{}
+      try { micProcessor.port.onmessage = null; } catch(e) { _ign(e); }
+      try { micProcessor.disconnect(); } catch(e) { _ign(e); }
       micProcessor = null;
     }
-    if (micNode) { try { micNode.disconnect(); } catch{} micNode = null; }
-    if (audioCtx) { try { audioCtx.close(); } catch{} audioCtx = null; }
+    if (micNode) { try { micNode.disconnect(); } catch(e) { _ign(e); } micNode = null; }
+    if (audioCtx) { try { audioCtx.close(); } catch(e) { _ign(e); } audioCtx = null; }
     if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
   };
 
@@ -1799,7 +1810,7 @@ function chatDayLabel(){var d=new Date();return d.getFullYear()+"\ub144 "+(d.get
           sttActive = false; sttWantOn = false;   // 권한 거부 → 백엔드 전사로 폴백
         }
       };
-      recognition.onend = () => { if (sttWantOn) { try { recognition.start(); } catch {} } };
+      recognition.onend = () => { if (sttWantOn) { try { recognition.start(); } catch (e) { _ign(e); } } };
       sttWantOn = true;
       recognition.start();
       sttActive = true;
@@ -1812,7 +1823,7 @@ function chatDayLabel(){var d=new Date();return d.getFullYear()+"\ub144 "+(d.get
 
   const stopSTT = () => {
     sttWantOn = false; sttActive = false; sttFinal = "";
-    if (recognition) { try { recognition.onend = null; recognition.stop(); } catch {} recognition = null; }
+    if (recognition) { try { recognition.onend = null; recognition.stop(); } catch (e) { _ign(e); } recognition = null; }
   };
 
   // ────── 텍스트 전송 ──────
@@ -1846,9 +1857,9 @@ function chatDayLabel(){var d=new Date();return d.getFullYear()+"\ub144 "+(d.get
         const buffer = b642ab(b64);
         const sampleRate = parseInt((mimeType || "audio/pcm;rate=24000").match(/rate=(\d+)/)?.[1] || "24000", 10);
         if (!playbackCtx || (PB_MODE !== "native" && playbackCtx.sampleRate !== sampleRate)) {
-          if (playbackCtx) { try { await playbackCtx.close(); } catch{} }
+          if (playbackCtx) { try { await playbackCtx.close(); } catch(e) { _ign(e); } }
           playbackCtx = newPlaybackCtx(sampleRate);
-          if (aiHeld) { try { playbackCtx.suspend(); } catch (e) {} }   // 길안내 문장 재생 중 (#359)
+          if (aiHeld) { try { playbackCtx.suspend(); } catch (e) { _ign(e); } }   // 길안내 문장 재생 중 (#359)
         }
         const int16 = new Int16Array(buffer);
         const f32 = new Float32Array(int16.length);
@@ -1864,7 +1875,7 @@ function chatDayLabel(){var d=new Date();return d.getFullYear()+"\ub144 "+(d.get
         src.onended = () => { activeSources.delete(src); lastAiAudioEnd = Date.now(); };
         src.start();
         await new Promise((r) => { src.addEventListener("ended", r, { once: true }); });
-      } catch (e) {}
+      } catch (e) { _ign(e); }
      } finally { aiQueued = Math.max(0, aiQueued - 1); }
     });
   };
@@ -1873,16 +1884,16 @@ function chatDayLabel(){var d=new Date();return d.getFullYear()+"\ub144 "+(d.get
     if (activeSources.size > 0 || ttsSpeaking) trialEv("ai_stop", { off: aiRecvBytes });
     interruptedFlag = true;
     ttsSpeaking = false;
-    try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch {}
+    try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) { _ign(e); }
     for (const src of activeSources) {
-      try { src.stop(0); } catch {}
-      try { src.disconnect(); } catch {}
+      try { src.stop(0); } catch (e) { _ign(e); }
+      try { src.disconnect(); } catch (e) { _ign(e); }
     }
     activeSources.clear();
     aiQueued = 0;
     pendingPlayback = Promise.resolve();
     if (playbackCtx && PB_MODE !== "native") {   // 시험(?pb=native)은 재생기를 닫지 않고 계속 쓴다
-      try { playbackCtx.close(); } catch {}
+      try { playbackCtx.close(); } catch (e) { _ign(e); }
       playbackCtx = null;
     }
     setTimeout(() => { interruptedFlag = false; }, 300);
@@ -2037,7 +2048,7 @@ window.NAVI = (function(){
   // 여기서 바꿀 수 있게 한다. 선택은 단말에 저장한다(브라우저 저장소가 막혀 있으면 세션 동안만 유지).
   var WHEEL_PROFILES = {wheelchair_electric:"전동휠체어", wheelchair_manual:"수동휠체어"};
   function loadProfilePref(){ try{ var v=localStorage.getItem("acc_profile"); return WHEEL_PROFILES[v] ? v : null; }catch(e){ return null; } }
-  function saveProfilePref(v){ try{ localStorage.setItem("acc_profile", v); }catch(e){} }
+  function saveProfilePref(v){ try{ localStorage.setItem("acc_profile", v); }catch(e){ _ign(e); } }
   var wheelProfile = loadProfilePref() || "wheelchair_electric";
   var profile = wheelProfile;
   function profileLabel(p){ return p==="visual" ? "시각장애" : (WHEEL_PROFILES[p] || p); }
@@ -2136,17 +2147,17 @@ window.NAVI = (function(){
     setFollow(true); recenter();
     status(was ? "안내를 끝냈습니다. 도착지를 고르거나 말로 요청해 주세요." : "도착지를 고르거나 말로 요청해 주세요.");
     // 붙잡아 둔 뒤로 가기를 바로 놓는다(확인 창을 거쳐 온 경우는 이미 놓였다)
-    try{ var nm0 = $("naviEndModal"); if(window.__BACK && window.__BACK.armed() && !(nm0 && !nm0.hidden)) window.__BACK.disarm(); }catch(e){}
+    try{ var nm0 = $("naviEndModal"); if(window.__BACK && window.__BACK.armed() && !(nm0 && !nm0.hidden)) window.__BACK.disarm(); }catch(e){ _ign(e); }
   }
   function openNaviEndModal(){
     var m=$("naviEndModal"); if(!m) return;
     m.hidden=false;
-    var c=$("naviEndCancelBtn"); if(c) try{ c.focus(); }catch(e){}
+    var c=$("naviEndCancelBtn"); if(c) try{ c.focus(); }catch(e){ _ign(e); }
   }
   function closeNaviEndModal(skipFocus){
     var m=$("naviEndModal"); if(!m) return;
     m.hidden=true;
-    if(!skipFocus){ var b=$("naviEndBtn"); if(b) try{ b.focus(); }catch(e){} }
+    if(!skipFocus){ var b=$("naviEndBtn"); if(b) try{ b.focus(); }catch(e){ _ign(e); } }
   }
 
   // 조치가 필요한 안내(범위 밖 등)는 일반 진행 안내와 색으로 구분한다
@@ -2200,7 +2211,7 @@ window.NAVI = (function(){
   var NAVI_TTS_VOL=0.8, NAVI_DUCK_VOL=0.2, NAVI_DUCK_HOLD_MS=1200, NAVI_DUCK_COOL_MS=1000, NAVI_HEARD_MS=1500;
   var duckTimer=null, duckCoolUntil=0, heardUntil=0;
   // 실증 기록(#318) — 실제로 말한 문장·끊김·버려진 문장을 남긴다. 실증 계정이 아니면 아무 일도 없다
-  function _tev(t, d){ try{ if(window.__TRIAL && window.__TRIAL.enabled) window.__TRIAL.ev(t, d); }catch(e){} }
+  function _tev(t, d){ try{ if(window.__TRIAL && window.__TRIAL.enabled) window.__TRIAL.ev(t, d); }catch(e){ _ign(e); } }
   /* v1.43.0 발화 큐 — 스텝 안내는 앞 안내를 끊지 않고 이어서 말한다.
      실보행 시뮬레이션(2026-09-02, 경로 8건×10회)에서 스텝 안내의 25% 가 다음 안내에 잘렸고,
      횡단보도 노드 스텝(거리 0, 다음 스텝과 같은 좌표) 뒤에서는 87% 가 1초 만에 끊겼다.
@@ -2225,7 +2236,7 @@ window.NAVI = (function(){
   function _aiBusy(){ try{ return !!(window.__CHAT && window.__CHAT.aiBusy && window.__CHAT.aiBusy()); }catch(e){ return false; } }
   function _setNaviSpeaking(on){
     window.__NAVI_SPEAKING = !!on;
-    try{ if(window.__CHAT && window.__CHAT.holdAi) window.__CHAT.holdAi(!!on); }catch(e){}
+    try{ if(window.__CHAT && window.__CHAT.holdAi) window.__CHAT.holdAi(!!on); }catch(e){ _ign(e); }
   }
   var _chimeCtx = null;
   function _playChime(){            // 두 음 알림음(약 0.2초). 재생할 수 없으면 0 — 바로 안내를 말한다
@@ -2271,8 +2282,8 @@ window.NAVI = (function(){
     speakEndTimer = setTimeout(function(){
       speakEndTimer=null;
       if(speakPlaying === sp && !sp.ended){
-        try{ if(ttsAudio){ ttsAudio.onended=null; ttsAudio.pause(); } }catch(e){}
-        try{ window.speechSynthesis && window.speechSynthesis.cancel(); }catch(e){}
+        try{ if(ttsAudio){ ttsAudio.onended=null; ttsAudio.pause(); } }catch(e){ _ign(e); }
+        try{ window.speechSynthesis && window.speechSynthesis.cancel(); }catch(e){ _ign(e); }
         _speakEnded();
       }
     }, Math.max(50, speakPlaying.maxEnd - now));
@@ -2283,8 +2294,8 @@ window.NAVI = (function(){
     speakSeq++;
     if(speakLoadTimer){ clearTimeout(speakLoadTimer); speakLoadTimer=null; }
     if(speakEndTimer){ clearTimeout(speakEndTimer); speakEndTimer=null; }
-    try{ if(ttsAudio){ ttsAudio.onended=null; ttsAudio.onerror=null; ttsAudio.pause(); ttsAudio=null; } }catch(e){}
-    try{ window.speechSynthesis && window.speechSynthesis.cancel(); }catch(e){}
+    try{ if(ttsAudio){ ttsAudio.onended=null; ttsAudio.onerror=null; ttsAudio.pause(); ttsAudio=null; } }catch(e){ _ign(e); }
+    try{ window.speechSynthesis && window.speechSynthesis.cancel(); }catch(e){ _ign(e); }
     if(duckTimer){ clearTimeout(duckTimer); duckTimer=null; }   // 낮춘 문장이 끝났다 — 다음 문장은 평소 볼륨으로 (v2.14.0)
     _setNaviSpeaking(false);
     speakPlaying = null;
@@ -2363,7 +2374,7 @@ window.NAVI = (function(){
         ttsCache[key] = url; ttsCacheKeys.push(key);
         if(ttsCacheKeys.length > 120){             // 세션 내 캐시 상한
           var old = ttsCacheKeys.shift();
-          try{ URL.revokeObjectURL(ttsCache[old]); }catch(e){}
+          try{ URL.revokeObjectURL(ttsCache[old]); }catch(e){ _ign(e); }
           delete ttsCache[old];
         }
         return url;
@@ -2616,7 +2627,7 @@ window.NAVI = (function(){
       simMarker=null; if(simActive) drawSim();
       if(guiding||simActive){ setFollow(true); followCamera(); }
       else if(!route) recenter();
-    }catch(e){}
+    }catch(e){ _ign(e); }
     status("지도를 다시 불러왔습니다.");
   }
   function loadKakao(){
@@ -2631,7 +2642,7 @@ window.NAVI = (function(){
         setTimeout(function(){ finish(false); }, 8000);
         return;
       }
-      if(kakaoScriptEl){ try{ kakaoScriptEl.remove(); }catch(e){} kakaoScriptEl=null; }
+      if(kakaoScriptEl){ try{ kakaoScriptEl.remove(); }catch(e){ _ign(e); } kakaoScriptEl=null; }
       var sc = document.createElement("script");
       kakaoScriptEl = sc;
       sc.src = "https://dapi.kakao.com/v2/maps/sdk.js?appkey=" + encodeURIComponent(cfg.kakao_js_key) + "&libraries=services&autoload=false";
@@ -2696,7 +2707,7 @@ window.NAVI = (function(){
       qT = null;
       if(!q.length || !self.on){ q = []; return; }
       var b = q; q = [];
-      try{ app().mapCmd(JSON.stringify(b)); }catch(e){}
+      try{ app().mapCmd(JSON.stringify(b)); }catch(e){ _ign(e); }
     }
     function pt(p){ return {lat:+p.getLat(), lng:+p.getLng()}; }
 
@@ -2808,7 +2819,7 @@ window.NAVI = (function(){
     };
 
     var event = { addListener: function(target, type, fn){ (lis[type] = lis[type] || []).push(fn); } };
-    function fire(type, arg){ (lis[type] || []).forEach(function(fn){ try{ fn(arg); }catch(e){} }); }
+    function fire(type, arg){ (lis[type] || []).forEach(function(fn){ try{ fn(arg); }catch(e){ _ign(e); } }); }
 
     self.api = {Map:NMap, LatLng:LatLng, LatLngBounds:LatLngBounds, Circle:Circle, Marker:Marker,
                 Polyline:Polyline, CustomOverlay:CustomOverlay, event:event};
@@ -2850,18 +2861,18 @@ window.NAVI = (function(){
       var key = x + "," + y + "," + w + "," + h;
       if(!force && key === lastRect) return;
       lastRect = key;
-      try{ app().mapRect(x, y, w, h); }catch(e){}
+      try{ app().mapRect(x, y, w, h); }catch(e){ _ign(e); }
     }
     function soon(){ if(!rectT) rectT = setTimeout(function(){ rectT = null; reportRect(); }, 30); }
     function watchRect(){
       if(watching) return;
       watching = true;
       var el = $("naviMap");
-      try{ if(window.ResizeObserver && el) new ResizeObserver(soon).observe(el); }catch(e){}
+      try{ if(window.ResizeObserver && el) new ResizeObserver(soon).observe(el); }catch(e){ _ign(e); }
       try{
         new MutationObserver(soon).observe(document.body,
           {subtree:true, childList:true, attributes:true, attributeFilter:["hidden", "class", "style", "inert"]});
-      }catch(e){}
+      }catch(e){ _ign(e); }
       window.addEventListener("resize", soon);
       document.addEventListener("visibilitychange", soon);
       setInterval(reportRect, 1000);   // 크기는 그대로인데 위치만 바뀐 경우 대비 — 바뀌었을 때만 보낸다
@@ -2882,7 +2893,7 @@ window.NAVI = (function(){
       if(!self.on) return;
       self.on = false; q = []; objs = {}; lis = {};
       document.documentElement.classList.remove("nmap");
-      try{ app().mapRect(0, 0, 0, 0); }catch(e){}
+      try{ app().mapRect(0, 0, 0, 0); }catch(e){ _ign(e); }
       kakaoReady = !!(window.kakao && window.kakao.maps && window.kakao.maps.Map);
       map = null;
       initMap();                      // 웹 지도 SDK 가 아직 없으면 initMap 이 다시 받아 오기를 예약한다
@@ -2931,7 +2942,7 @@ window.NAVI = (function(){
     setFollow(true);
     var p = simActive ? simPos : (here || originOverride);
     if(!p){ status("현재 위치를 아직 확인하지 못했습니다."); return; }
-    if(map && kakaoReady){ try{ map.setCenter(new (KM().LatLng)(p.lat, p.lng)); }catch(e){} }
+    if(map && kakaoReady){ try{ map.setCenter(new (KM().LatLng)(p.lat, p.lng)); }catch(e){ _ign(e); } }
   }
 
   function recenter(){
@@ -3018,7 +3029,7 @@ window.NAVI = (function(){
         }
         // 첫 측위 — 지도는 지역 기본 중심(시청)에서 시작한다. 위치가 화면을 연 뒤에 잡히면 그대로 시청에
         // 머물러 "위치를 못 잡는다"로 보인다. 지도를 끌지 않았고 경로도 없을 때 한 번만 내 위치로 옮긴다 (v2.0.1)
-        var _naviOn = false; try{ _naviOn = $("view-navi").classList.contains("active"); }catch(e){}
+        var _naviOn = false; try{ _naviOn = $("view-navi").classList.contains("active"); }catch(e){ _ign(e); }
         if(!firstFixCentered && _naviOn){   // 길안내 화면이 열려 있을 때만 — 열기 전에 잡힌 위치는 화면을 열 때 맞춘다
           firstFixCentered = true;
           if(followMe && !guiding && !simActive && !routeLine && !originOverride) recenter();
@@ -3058,9 +3069,9 @@ window.NAVI = (function(){
      이동경로 안내는 이미 위치를 계속 받고 있으니 가진 위치를 바로 보낸다. */
   var LOC_ONCE_ACC_MAX = 150;
   function locUnavailable(){   // 측위 실패를 바로 알려 서버가 6초를 다 기다리지 않게 한다
-    try{ if(wsRef && wsRef.readyState === 1) wsRef.send(JSON.stringify({type:"location_unavailable"})); }catch(e){}
+    try{ if(wsRef && wsRef.readyState === 1) wsRef.send(JSON.stringify({type:"location_unavailable"})); }catch(e){ _ign(e); }
   }
-  function _tev(t, d){ try{ if(window.__TRIAL) window.__TRIAL.ev(t, d || {}); }catch(e){} }
+  function _tev(t, d){ try{ if(window.__TRIAL) window.__TRIAL.ev(t, d || {}); }catch(e){ _ign(e); } }
   function useFix(pos){   // 측위 한 점을 상담 기준 위치로 — 정확도 미달이면 쓰지 않는다
     if(pos.coords.accuracy != null && +pos.coords.accuracy > LOC_ONCE_ACC_MAX) return false;
     here = {lat: pos.coords.latitude, lng: pos.coords.longitude};
@@ -3082,26 +3093,26 @@ window.NAVI = (function(){
   // 정책상담 시작 누름에서 권한만 미리 묻는다(결과는 버린다) (v2.19.1)
   function primeLocation(){
     if(!navigator.geolocation) return;
-    var ask = function(){ try{ navigator.geolocation.getCurrentPosition(function(){}, function(){}, {enableHighAccuracy:false, timeout:10000, maximumAge:600000}); }catch(e){} };
+    var ask = function(){ try{ navigator.geolocation.getCurrentPosition(function(){}, function(){}, {enableHighAccuracy:false, timeout:10000, maximumAge:600000}); }catch(e){ _ign(e); } };
     try{
       if(navigator.permissions && navigator.permissions.query){
         navigator.permissions.query({name:"geolocation"}).then(function(st){ _tev("loc_prime", {state: st.state}); if(st.state === "prompt") ask(); }, ask);
         return;
       }
-    }catch(e){}
+    }catch(e){ _ign(e); }
     ask();
   }
   function sendLocation(){
     var o = activeOrigin();
     if(!wsRef || wsRef.readyState !== 1 || !o) return;
     // 상담원(도구)이 쓰는 출발지도 화면과 동일해야 한다 — 직접 지정한 출발지를 그대로 보낸다.
-    try{ wsRef.send(JSON.stringify({type:"location", lat:o.lat, lng:o.lng})); }catch(e){}
+    try{ wsRef.send(JSON.stringify({type:"location", lat:o.lat, lng:o.lng})); }catch(e){ _ign(e); }
     if(guiding) sendNavState();   // 이동 중엔 남은 거리도 함께 갱신 (#248)
   }
   // 길안내 이용을 세션 활동으로 알린다 — 발화가 없어도 안내 중 유휴 자동종료(3분+2분)를 막는다.
   function sendActivity(src){
     if(!wsRef || wsRef.readyState !== 1) return;
-    try{ wsRef.send(JSON.stringify({type:"activity", source: src || "navi"})); }catch(e){}
+    try{ wsRef.send(JSON.stringify({type:"activity", source: src || "navi"})); }catch(e){ _ign(e); }
   }
   /* ── 경로 이탈 감지·자동 재안내 (v1.35.0) ──
      안내 중 실좌표가 경로선에서 30m 넘게 벗어난 상태가 3회(약 15초) 이어지면
@@ -3258,8 +3269,8 @@ window.NAVI = (function(){
     }
     _motionCur.n++; _motionCur.s += m; _motionCur.q += m * m;
   }
-  function _motionStart(){ if(_motionOn) return; _motionOn = true; _motionBins = []; _motionCur = null; try{ window.addEventListener("devicemotion", _onMotion); }catch(e){} }
-  function _motionStop(){ if(!_motionOn) return; _motionOn = false; try{ window.removeEventListener("devicemotion", _onMotion); }catch(e){} _motionBins = []; _motionCur = null; }
+  function _motionStart(){ if(_motionOn) return; _motionOn = true; _motionBins = []; _motionCur = null; try{ window.addEventListener("devicemotion", _onMotion); }catch(e){ _ign(e); } }
+  function _motionStop(){ if(!_motionOn) return; _motionOn = false; try{ window.removeEventListener("devicemotion", _onMotion); }catch(e){ _ign(e); } _motionBins = []; _motionCur = null; }
   // 반환: {moving: true|false|null(자료 없음), share, n}
   function _motionState(now){
     var from = Math.floor(((now || Date.now()) - STUCK_MOTION_WIN_MS) / 1000);
@@ -3340,7 +3351,7 @@ window.NAVI = (function(){
     }
     setStatusWarn(true); status(_stuckMsg);
     // 위치 감시를 새로 연다 — 저장된 측위를 되풀이해 받는 경우를 끊는다(maximumAge 0)
-    try{ if(watchId != null && navigator.geolocation){ navigator.geolocation.clearWatch(watchId); } startWatch(true); }catch(e){}
+    try{ if(watchId != null && navigator.geolocation){ navigator.geolocation.clearWatch(watchId); } startWatch(true); }catch(e){ _ign(e); }
     return kind;
   }
   function _stuckClear(now){
@@ -3404,7 +3415,7 @@ window.NAVI = (function(){
       }
       fetch(withBase("/api/v1/nav/track"), {method:"POST", keepalive:true,
         headers:{"Content-Type":"application/json"}, body: body}).catch(function(){});
-    }catch(e){}
+    }catch(e){ _ign(e); }
   }
 
   // 신고: 원터치 — 사유 버튼을 누르는 즉시 현재 위치로 전송. 사진은 선택(자동 축소).
@@ -3425,7 +3436,7 @@ window.NAVI = (function(){
     if(!viaVoice) sendActivity("sos_open");
     if(!sosLoaded[sosKind]) loadSos(sosKind);
     else renderSos();
-    var first=sh.querySelector(".sos-tabs button[aria-pressed='true']"); if(first) try{ first.focus(); }catch(e){}
+    var first=sh.querySelector(".sos-tabs button[aria-pressed='true']"); if(first) try{ first.focus(); }catch(e){ _ign(e); }
   }
   // #306 — 창(sheet)과 그 배경(pop)을 함께 연다/닫는다. refocus: 닫은 뒤 창을 연 버튼으로 초점을 돌린다
   // 팝업이 떠 있는 동안 뒤 화면(#view-navi)은 초점·스크린리더 탐색에서 뺀다(inert)
@@ -3438,7 +3449,7 @@ window.NAVI = (function(){
   function closeSosSheet(refocus){
     var sh=$("sosSheet"); var was = sh && !sh.hidden;
     if(sh) sh.hidden=true; setNaviPop("sosPop", false);
-    if(was && refocus!==false){ var b=$("naviSosBtn"); if(b) try{ b.focus(); }catch(e){} }
+    if(was && refocus!==false){ var b=$("naviSosBtn"); if(b) try{ b.focus(); }catch(e){ _ign(e); } }
   }
   function setSosTab(kind){
     sosKind = kind;
@@ -3585,7 +3596,7 @@ window.NAVI = (function(){
   function closeReportSheet(refocus){
     var sh=$("reportSheet"); var was = sh && !sh.hidden;
     if(sh) sh.hidden=true; setNaviPop("reportPop", false);
-    if(was && refocus!==false){ var b=$("naviReportBtn"); if(b) try{ b.focus(); }catch(e){} }
+    if(was && refocus!==false){ var b=$("naviReportBtn"); if(b) try{ b.focus(); }catch(e){ _ign(e); } }
   }
   function setPhotoState(){
     var el=$("repPhotoState");
@@ -3686,7 +3697,7 @@ window.NAVI = (function(){
         dest_name: (tripDest && tripDest.name) || null,
         paused: !!guidePaused,   // 말로 멈춘 안내 (v2.28.0)
         profile: profile}));
-    }catch(e){}
+    }catch(e){ _ign(e); }
   }
   // 안내 TTS 재생 중 사용자 발화 감지(마이크 게이트) 또는 질문 전송 시 —
   // 안내를 멈춰 말할 길을 연다. 대화가 끝나면 scheduleResume 이 안내를 복귀시킨다.
@@ -3704,7 +3715,7 @@ window.NAVI = (function(){
   function onMicVoice(){
     noteUserSpeech();
     var naviActive = false;
-    try{ naviActive = document.getElementById("view-navi").classList.contains("active"); }catch(e){}
+    try{ naviActive = document.getElementById("view-navi").classList.contains("active"); }catch(e){ _ign(e); }
     if(!naviActive) return;
     if(Date.now() >= heardUntil) _showHeard("말씀 듣는 중");
   }
@@ -3718,7 +3729,7 @@ window.NAVI = (function(){
     if(!window.__NAVI_SPEAKING) return false;
     if(duckTimer) return true;                   // 이미 낮춘 상태
     if(Date.now() < duckCoolUntil) return false; // 방금 소음으로 되돌렸다
-    try{ if(ttsAudio) ttsAudio.volume = NAVI_DUCK_VOL; }catch(e){}
+    try{ if(ttsAudio) ttsAudio.volume = NAVI_DUCK_VOL; }catch(e){ _ign(e); }
     _showHeard();
     _tev("navi_duck");
     duckTimer = setTimeout(function(){ duckTimer = null; _unduck(); }, NAVI_DUCK_HOLD_MS);
@@ -3727,7 +3738,7 @@ window.NAVI = (function(){
   // 끊기 판정 없이 시간이 지났다 = 주변 소리였다 — 볼륨을 되돌리고 표시를 내린다
   function _unduck(){
     if(duckTimer){ clearTimeout(duckTimer); duckTimer = null; }
-    try{ if(ttsAudio) ttsAudio.volume = NAVI_TTS_VOL; }catch(e){}
+    try{ if(ttsAudio) ttsAudio.volume = NAVI_TTS_VOL; }catch(e){ _ign(e); }
     duckCoolUntil = Date.now() + NAVI_DUCK_COOL_MS;
     _clearHeard();
     _tev("navi_unduck");
@@ -3770,7 +3781,7 @@ window.NAVI = (function(){
     var go = function(){
       if(went || seq !== speakSeq) return;        // 메타데이터 사건과 대기 시간 중 먼저 온 쪽 한 번만
       went = true;
-      try{ if(from > 0) a.currentTime = from; }catch(e){}
+      try{ if(from > 0) a.currentTime = from; }catch(e){ _ign(e); }
       a.play().then(function(){
         if(seq !== speakSeq) return;
         var left = (isFinite(a.duration) && a.duration > 0) ? (a.duration - from) * 1000 : _estSpeakSec(c.text) * 1000;
@@ -3785,7 +3796,7 @@ window.NAVI = (function(){
   function bargeStop(){
     if(simActive) return;             // 모의 주행은 안내를 끝까지 듣는 용도 — 에코 오탐으로 끊지 않는다 (v1.43.2)
     if(duckTimer){ clearTimeout(duckTimer); duckTimer = null; }   // 끊는다 — 소음 복귀 타이머는 필요 없다 (v2.14.0)
-    if(window.__NAVI_SPEAKING){ try{ console.info("[navi] barge-in: 사용자 발화 감지로 안내 중단"); }catch(e){} _tev("navi_barge"); sendActivity("navi_barge"); _takeBargeCut(); stopSpeak(); }
+    if(window.__NAVI_SPEAKING){ try{ console.info("[navi] barge-in: 사용자 발화 감지로 안내 중단"); }catch(e){ _ign(e); } _tev("navi_barge"); sendActivity("navi_barge"); _takeBargeCut(); stopSpeak(); }
     if(guiding) scheduleResume(2500, {barge:true});   // 대화가 이어지지 않으면 곧 안내로 돌아온다 (#359, 종전 8초)
   }
   function cancelResume(){ if(resumePoll){ clearInterval(resumePoll); resumePoll=null; } }
@@ -3804,7 +3815,7 @@ window.NAVI = (function(){
     resumePoll = setInterval(function(){
       if(!guiding){ cancelResume(); return; }
       var naviActive = false;
-      try{ naviActive = document.getElementById("view-navi").classList.contains("active"); }catch(e){}
+      try{ naviActive = document.getElementById("view-navi").classList.contains("active"); }catch(e){ _ign(e); }
       if(!naviActive){ cancelResume(); return; }   // 상담 화면에서 배경 발화 금지(리뷰 #4)
       var aiOn = !!(window.__CHAT && window.__CHAT.aiAudioActive && window.__CHAT.aiAudioActive());
       if(aiOn) sawAi = true;
@@ -3910,12 +3921,12 @@ window.NAVI = (function(){
       if(!d) return;
       _tripSaveTs = Date.now();
       localStorage.setItem(TRIP_KEY, JSON.stringify({dest: d, profile: profile, ts: _tripSaveTs}));
-    }catch(e){}
+    }catch(e){ _ign(e); }
   }
-  function clearTrip(){ try{ localStorage.removeItem(TRIP_KEY); }catch(e){} }
+  function clearTrip(){ try{ localStorage.removeItem(TRIP_KEY); }catch(e){ _ign(e); } }
   function pendingTrip(){
     try{ var o = JSON.parse(localStorage.getItem(TRIP_KEY) || "null");
-      if(o && o.dest && (o.dest.poi_id || (o.dest.lat != null && o.dest.lng != null)) && Date.now() - o.ts < TRIP_TTL_MS) return o; }catch(e){}
+      if(o && o.dest && (o.dest.poi_id || (o.dest.lat != null && o.dest.lng != null)) && Date.now() - o.ts < TRIP_TTL_MS) return o; }catch(e){ _ign(e); }
     clearTrip(); return null;
   }
   function offerTripResume(){
@@ -3925,7 +3936,7 @@ window.NAVI = (function(){
     m.innerHTML = '<div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="tripResumeTitle"><h2 id="tripResumeTitle">안내를 이어갈까요?</h2><p id="tripResumeText"></p><div class="modal-actions"><button type="button" class="btn-cancel" id="tripResumeNo">새로 시작</button><button type="button" class="btn-confirm" id="tripResumeYes">이어서 안내</button></div></div>';
     document.body.appendChild(m);
     $("tripResumeText").textContent = (pt.dest.name || "목적지") + "까지 안내하던 중이었습니다. 지금 위치에서 다시 이어서 안내합니다.";
-    try{ $("tripResumeYes").focus(); }catch(e){}
+    try{ $("tripResumeYes").focus(); }catch(e){ _ign(e); }
     $("tripResumeNo").addEventListener("click", function(){
       clearTrip(); m.remove();
       if(window.__APP_SHELL && !sessionOn()) naviEntry();   // 앱은 시작 화면에 머물지 않는다 (v2.0.2) — 유형 선택부터 (v2.22.0)
@@ -3934,7 +3945,7 @@ window.NAVI = (function(){
       m.remove();
       if(pt.profile){
         profile = pt.profile; typeConfirmed = true;
-        if(WHEEL_PROFILES[pt.profile]){ wheelProfile = pt.profile; try{ renderProfBadge(); }catch(e){} }
+        if(WHEEL_PROFILES[pt.profile]){ wheelProfile = pt.profile; try{ renderProfBadge(); }catch(e){ _ign(e); } }
       }
       resumeStarting = true;   // 인사말 없이 바로 안내를 잇는다 (v2.0.1)
       var go = document.querySelector('[data-go="navi"]'); if(go) go.click();
@@ -3942,7 +3953,7 @@ window.NAVI = (function(){
       cancelTripResume();
       var tries = 0, t = _tripResumeTimer = setInterval(function(){
         tries++;
-        var navi = false; try{ navi = $("view-navi").classList.contains("active"); }catch(e){}
+        var navi = false; try{ navi = $("view-navi").classList.contains("active"); }catch(e){ _ign(e); }
         if(t !== _tripResumeTimer){ clearInterval(t); return; }
         if(navi && activeOrigin()){ cancelTripResume(); autoResumeGuide = true; requestRoute(pt.dest); }
         else if(tries > 60){ cancelTripResume(); status("현재 위치를 확인하지 못해 안내를 잇지 못했습니다. 도착지를 다시 골라 주세요."); }
@@ -3968,7 +3979,7 @@ window.NAVI = (function(){
   function onUserText(t){
     if(!t) return;
     var naviActive = false;
-    try{ naviActive = document.getElementById("view-navi").classList.contains("active"); }catch(e){}
+    try{ naviActive = document.getElementById("view-navi").classList.contains("active"); }catch(e){ _ign(e); }
     if(!naviActive) return;
     // 답이 끝났거나(턴 종료), 답이 시작되고 2초가 지난 뒤 온 전사는 새 말이다. 답 시작 직후 늦게 도착한
     // 같은 말의 끝 조각이 이번 답을 지우지 않게 2초 여유를 둔다.
@@ -3986,7 +3997,7 @@ window.NAVI = (function(){
     var el = $("naviAnswer");
     if(!el) return;
     var naviActive = false;
-    try{ naviActive = document.getElementById("view-navi").classList.contains("active"); }catch(e){}
+    try{ naviActive = document.getElementById("view-navi").classList.contains("active"); }catch(e){ _ign(e); }
     if(!naviActive) return;
     routeBusy(false);   // 답변이 시작됐다 (v2.0.1)
     if(!naviAnsStartTs) naviAnsStartTs = Date.now();   // 이번 답 시작 시각 (v2.15.0)
@@ -4010,7 +4021,7 @@ window.NAVI = (function(){
     naviAnswerDone = true;
     naviHeardDone = true; naviAnsStartTs = 0;   // 이번 말·답 끝 — 다음 전사부터 새 질문 (v2.15.0)
     var naviActive = false;
-    try{ naviActive = document.getElementById("view-navi").classList.contains("active"); }catch(e){}
+    try{ naviActive = document.getElementById("view-navi").classList.contains("active"); }catch(e){ _ign(e); }
     if(guiding && naviActive){
       var _askWait = endsWithQuestion(naviAnswerBuf);   // 물었으면 답할 틈을 둔다 (v2.29.3)
       if(_askWait) _tev("navi_resume_wait_answer");
@@ -4417,7 +4428,7 @@ window.NAVI = (function(){
      순서대로 이은 개략선이라 실제 차로와 다르다(실증 2026-09-03 "건물을 뚫고 지나감") — 점선·다른 색으로 구분한다. */
   var routeLines=[];
   function clearRouteLines(){
-    routeLines.forEach(function(l){ try{ l.setMap(null); }catch(e){} });
+    routeLines.forEach(function(l){ try{ l.setMap(null); }catch(e){ _ign(e); } });
     routeLines=[]; routeLine=null;
     clearCwMarks();
   }
@@ -4426,7 +4437,7 @@ window.NAVI = (function(){
      near(경로 옆에 있을 뿐인 것)는 작고 옅게. 지도 클릭을 가로채지 않는다. 목록이 없는 구버전 응답은 종전과 같다. */
   var cwMarks=[];
   function clearCwMarks(){
-    cwMarks.forEach(function(o){ try{ o.setMap(null); }catch(e){} });
+    cwMarks.forEach(function(o){ try{ o.setMap(null); }catch(e){ _ign(e); } });
     cwMarks=[];
   }
   function drawCwMarks(primary){
@@ -4633,7 +4644,7 @@ window.NAVI = (function(){
     if(rerouteTok && typeof AbortController === "function"){
       try{
         abortCtl = new AbortController();
-        abortTimer = setTimeout(function(){ try{ abortCtl.abort(); }catch(e){} }, REROUTE_FETCH_TIMEOUT_MS);
+        abortTimer = setTimeout(function(){ try{ abortCtl.abort(); }catch(e){ _ign(e); } }, REROUTE_FETCH_TIMEOUT_MS);
       }catch(e){ abortCtl = null; }
     }
     try{
@@ -4821,7 +4832,7 @@ window.NAVI = (function(){
     return c.length ? "출발 전에 알려 드립니다. " + c.join(" ") : "";
   }
 
-  function sheetTop(){ var sh=$("naviSheet"); if(sh) try{ sh.scrollTop=0; }catch(e){} }   // 새 내용은 맨 위부터 (v1.44.0)
+  function sheetTop(){ var sh=$("naviSheet"); if(sh) try{ sh.scrollTop=0; }catch(e){ _ign(e); } }   // 새 내용은 맨 위부터 (v1.44.0)
   function renderSummary(primary, destName){
     sheetMini(false); sheetSetCollapsed(false); sheetTop();
     var s = primary.summary || {};
@@ -5018,7 +5029,7 @@ window.NAVI = (function(){
     sim.addEventListener("click", startSimulation);
     acts.appendChild(sim);
     body.appendChild(acts);
-    try{ prefetchTts(); }catch(e){}   // 경로를 보는 동안 안내 문장을 미리 합성해 둔다 (v1.43.1)
+    try{ prefetchTts(); }catch(e){ _ign(e); }   // 경로를 보는 동안 안내 문장을 미리 합성해 둔다 (v1.43.1)
   }
 
   /* ── 장애유형 선택 ──
@@ -5150,7 +5161,7 @@ window.NAVI = (function(){
   var staleRetried = false;   // 오래된 저상 정보로 인한 재탐색은 안내 시작당 한 번만 (되풀이 방지)
   function startGuidance(){
     if(!steps.length) return;
-    try{ if(window.__BACK) window.__BACK.arm(); }catch(e){}   // 안내 중 뒤로 가기는 끝낼지 묻는다 (v2.0.2)
+    try{ if(window.__BACK) window.__BACK.arm(); }catch(e){ _ign(e); }   // 안내 중 뒤로 가기는 끝낼지 묻는다 (v2.0.2)
     if(routeStale() && tripDest && !staleRetried){
       staleRetried = true;
       rerouteNote = "저상버스 정보가 오래되어 경로를 다시 탐색합니다"; speak("경로를 다시 탐색합니다.");
@@ -5711,17 +5722,17 @@ window.NAVI = (function(){
   }
   function applyUserType(id){
     var d=userTypeDef(id); if(!d) return;
-    userType=id; try{ localStorage.setItem("acc_user_type", id); }catch(e){}
+    userType=id; try{ localStorage.setItem("acc_user_type", id); }catch(e){ _ign(e); }
     selTypes=[d.dis];
     if(d.profile && WHEEL_PROFILES[d.profile]){ wheelProfile=d.profile; saveProfilePref(d.profile); profile=d.profile; }
     else if(d.profile==="visual") profile="visual";
     else profile=wheelProfile;
     typeConfirmed=true;
-    try{ $("view-navi").classList.toggle("no-route", !d.route); }catch(e){}
+    try{ $("view-navi").classList.toggle("no-route", !d.route); }catch(e){ _ign(e); }
     renderProfBadge();
   }
   // 경로 표시 직후(안내 전) 버튼 세트 — 신고·긴급·편의·기준 배지를 숨기고 시트 맨 위의 안내시작·취소만 (v2.22.0)
-  function setRouteReady(on){ try{ $("view-navi").classList.toggle("route-ready", !!on); }catch(e){} }
+  function setRouteReady(on){ try{ $("view-navi").classList.toggle("route-ready", !!on); }catch(e){ _ign(e); } }
   function cancelRoute(){
     stopSpeak(); clearRouteDisplay(); resetTrip(); cancelPendingReroute(); routeBusy(false);
     renderSpotsPanel();
@@ -5778,14 +5789,14 @@ window.NAVI = (function(){
         box.appendChild(dots(2));
         var a2=el("div","intro-acts"); a2.appendChild(btn("이전","outline",function(){ page=1; render(); }));
         a2.appendChild(btn("시작하기",null,function(){
-          if(checked){ try{ localStorage.setItem("acc_onboard_done","1"); }catch(e){} }
+          if(checked){ try{ localStorage.setItem("acc_onboard_done","1"); }catch(e){ _ign(e); } }
           guideAgain=false; page=3; render();
         }));
         box.appendChild(a2);
       } else {
         box.appendChild(el("h1",null,"이용자 유형 선택"));
         box.appendChild(el("p","intro-sub","해당하는 유형을 눌러 주세요."));
-        var last=null; try{ last=localStorage.getItem("acc_user_type"); }catch(e){}
+        var last=null; try{ last=localStorage.getItem("acc_user_type"); }catch(e){ _ign(e); }
         var grid=el("div","ut-grid"); grid.id="utGrid"; grid.setAttribute("role","group"); grid.setAttribute("aria-label","이용자 유형 선택");
         USER_TYPES.forEach(function(t, i){
           var b=el("button","ut-btn"+(i===USER_TYPES.length-1?" ut-last":"")); b.type="button"; b.setAttribute("data-ut", t.id);
@@ -5894,7 +5905,7 @@ window.NAVI = (function(){
     }
     var marks = [];
     steps.forEach(function(st, i){ var mk = _rbMarkOf(st); if(mk && i < steps.length - 1){ mk.pct = pct(i); marks.push(mk); } });
-    var h = 0; try{ h = tr.getBoundingClientRect().height || 0; }catch(e){}
+    var h = 0; try{ h = tr.getBoundingClientRect().height || 0; }catch(e){ _ign(e); }
     var gap = h ? 12 / h * 100 : 0;   // 표식 12px
     marks.sort(function(x, y){ return x.pri - y.pri; });
     var kept = [];
@@ -5919,7 +5930,7 @@ window.NAVI = (function(){
   var _npLast = "";   // 앱에 마지막으로 보낸 진행 값 — 같은 값은 다시 보내지 않는다
   function hideHud(){
     hudOn = false; _rbRouteKey = null; _npLast = "";
-    try{ NMAP.progressOff(); }catch(e){}
+    try{ NMAP.progressOff(); }catch(e){ _ign(e); }
     var bn = $("mvBanner"), bar = $("routeBar"), w = document.querySelector(".navi-wrap");
     if(bn) bn.hidden = true;
     if(bar) bar.hidden = true;
@@ -5934,7 +5945,7 @@ window.NAVI = (function(){
     var routeChanged = (key !== _rbRouteKey);
     if(routeChanged){ _rbRouteKey = key; _rbBuild(); }
     bn.hidden = false; bar.hidden = false; w.classList.add("mv-on");
-    try{ var bh = bn.offsetHeight; if(bh) w.style.setProperty("--mv-h", bh + "px"); }catch(e){}
+    try{ var bh = bn.offsetHeight; if(bh) w.style.setProperty("--mv-h", bh + "px"); }catch(e){ _ign(e); }
     var along = _hudAlong(alongOverride);
     var curAlong = stepAlong[stepIdx], nextAlong = stepAlong[stepIdx + 1];
     if(typeof curAlong === "number" && along < curAlong - 30) along = curAlong;   // 투영이 지나온 구간으로 튐 — 지금 스텝 시작으로 본다
@@ -5976,7 +5987,7 @@ window.NAVI = (function(){
         _npLast = sig;
         var spec = {pct: pk, profile: prof};
         if(routeChanged || !_npLast){ spec.segs = (_rbLast || {}).segs || []; spec.marks = (_rbLast || {}).marks || []; }
-        try{ NMAP.progress(spec); }catch(e){}
+        try{ NMAP.progress(spec); }catch(e){ _ign(e); }
       }
     }
   }
@@ -6287,7 +6298,7 @@ window.NAVI = (function(){
   function finishArrival(){
     cancelResume();
     clearRouteDisplay();
-    if(stepMarker){ try{ stepMarker.setMap(null); }catch(e){} stepMarker=null; }
+    if(stepMarker){ try{ stepMarker.setMap(null); }catch(e){ _ign(e); } stepMarker=null; }
     tripDest=null; pickMode=null; lastModeLabel=null; routeMode="auto"; tripMode="auto";
     setStatusWarn(false);
     loadSpots();   // 첫 화면(관광지 목록) — 도착 지점 기준 거리순
@@ -6340,7 +6351,7 @@ window.NAVI = (function(){
       var pos = new (KM().LatLng)(p.lat, p.lng);
       if(typeof map.followTo === "function") map.followTo(pos);   // 앱 지도 — 진행 방향 기준 회전 (v2.11.0)
       else map.setCenter(pos);
-    }catch(e){}
+    }catch(e){ _ign(e); }
   }
   function drawSim(){
     if(!map || !simPos) return;
@@ -6356,7 +6367,7 @@ window.NAVI = (function(){
   function startSimulation(){
     setEndBtn("guide");   // (#251, v1.35.0)
     if(!steps.length || !routeGeom.length){ status("경로가 없어 모의 주행을 시작할 수 없습니다."); return; }
-    try{ if(window.__BACK) window.__BACK.arm(); }catch(e){}   // 안내 중 뒤로 가기는 끝낼지 묻는다 (v2.0.2)
+    try{ if(window.__BACK) window.__BACK.arm(); }catch(e){ _ign(e); }   // 안내 중 뒤로 가기는 끝낼지 묻는다 (v2.0.2)
     cancelPendingReroute();   // 실제 주행의 이탈 재탐색을 기다리던 중이면 무효로 — 늦게 온 응답이 모의 주행 경로를 바꾸지 않게
     stopSimulation();
     hudOn = true;   // 다음 방향 띠·진행 바 (v2.21.0)
@@ -6419,7 +6430,7 @@ window.NAVI = (function(){
   function stopSimulation(){
     if(simTimer){ clearInterval(simTimer); simTimer=null; }
     simActive=false;
-    if(simMarker){ try{simMarker.setMap(null);}catch(e){} simMarker=null; }
+    if(simMarker){ try{simMarker.setMap(null);}catch(e){ _ign(e); } simMarker=null; }
     simPos=null; simDist=0;
   }
 
@@ -6454,7 +6465,7 @@ window.NAVI = (function(){
     // 상담원이 현재 안내를 조회했다 = 곧 그 내용을 직접 답한다 — 안내 복귀가 같은 문장을 또 읽지 않게 표시해 둔다 (v2.26.0)
     if(name === "get_current_guidance") _aiGuideTs = Date.now();
     if(!IS_NAVI || !BUSY_TOOLS[name]) return;
-    var navi = false; try{ navi = $("view-navi").classList.contains("active"); }catch(e){}
+    var navi = false; try{ navi = $("view-navi").classList.contains("active"); }catch(e){ _ign(e); }
     if(navi) routeBusy(true, BUSY_TOOLS[name]);
   }
 
@@ -6506,13 +6517,13 @@ window.NAVI = (function(){
     var note = $("handoffNote"); if(note) note.remove();
     if(h.profile){
       profile = h.profile; typeConfirmed = true;
-      if(WHEEL_PROFILES[h.profile]){ wheelProfile = h.profile; try{ renderProfBadge(); }catch(e){} }
+      if(WHEEL_PROFILES[h.profile]){ wheelProfile = h.profile; try{ renderProfBadge(); }catch(e){ _ign(e); } }
     }
     status((h.dest.name || "목적지") + " 까지 안내를 준비하는 중입니다…");
     var tries = 0, t = _handoffTimer = setInterval(function(){
       tries++;
       if(t !== _handoffTimer){ clearInterval(t); return; }
-      var navi = false; try{ navi = $("view-navi").classList.contains("active"); }catch(e){}
+      var navi = false; try{ navi = $("view-navi").classList.contains("active"); }catch(e){ _ign(e); }
       if(navi && activeOrigin()){ cancelHandoff(); if(!typeConfirmed) typeConfirmed = true; requestRoute(h.dest); }
       else if(tries > 60){ cancelHandoff(); status("현재 위치를 확인하지 못했습니다. 위치 권한을 확인하거나 도착지를 다시 골라 주세요."); }
     }, 500);
@@ -6560,7 +6571,7 @@ window.NAVI = (function(){
       var o = {animate: {duration: 400}};
       if(p) o.anchor = new (KM().LatLng)(p.lat, p.lng);
       map.setLevel(lv, o);
-    }catch(e){}
+    }catch(e){ _ign(e); }
   }
   // 안내 전 지도 단계 — 안내가 끝나 경로를 지우면 되돌린다(목록·관광지 태그를 다시 넓게 보이게)
   var _levelBeforeGuide = null;
@@ -6630,14 +6641,14 @@ window.NAVI = (function(){
     if(guiding && guidePaused) return resumeGuidance();   // 멈춘 안내를 이어서 (v2.28.0)
     if(guiding && !simActive) return false;
     if(!steps.length || !routeAllowed()){ status("표시된 경로가 없습니다. 목적지를 먼저 말씀해 주세요."); return false; }
-    var naviOn = false; try{ naviOn = $("view-navi").classList.contains("active"); }catch(e){}
+    var naviOn = false; try{ naviOn = $("view-navi").classList.contains("active"); }catch(e){ _ign(e); }
     if(!naviOn) showPreparedView();
     _tev("navi_voice_start");
     startGuidance();
     return true;
   }
 
-  function _dropAiTurn(){ try{ if(window.__CHAT && window.__CHAT.dropTurn) window.__CHAT.dropTurn(); }catch(e){} }
+  function _dropAiTurn(){ try{ if(window.__CHAT && window.__CHAT.dropTurn) window.__CHAT.dropTurn(); }catch(e){ _ign(e); } }
 
   // 말로 "전화 걸어줘" (v2.34.0) — 전화 앱을 번호가 입력된 채로 연다. 통화 버튼은 이용자가 누른다.
   // 앱(웹뷰)은 tel: 링크를 전화 앱으로 넘기고, 브라우저는 전화 앱 선택 창을 띄운다. 번호는 서버가 방금 안내한 번호로 확인했다.
@@ -6647,11 +6658,11 @@ window.NAVI = (function(){
     var d = String(tel || "").replace(/[^0-9+]/g, "");
     if(!/^\+?[0-9]{8,13}$/.test(d)) return false;
     lastDial = d;
-    try{ if(typeof sendActivity === "function") sendActivity("dial"); }catch(e){}
+    try{ if(typeof sendActivity === "function") sendActivity("dial"); }catch(e){ _ign(e); }
     var a = document.createElement("a"); a.href = "tel:" + d; a.style.display = "none";
     document.body.appendChild(a);
-    try{ a.click(); }catch(e){}
-    setTimeout(function(){ try{ a.remove(); }catch(e){} }, 0);
+    try{ a.click(); }catch(e){ _ign(e); }
+    setTimeout(function(){ try{ a.remove(); }catch(e){ _ign(e); } }, 0);
     return true;
   }
 
@@ -6696,7 +6707,7 @@ window.NAVI = (function(){
       // 시트는 길안내 화면 위에 뜨는 창이라 진행 중인 안내(guiding)·경로는 건드리지 않는다.
       var k = fillSosFromAction(msg.action, p);
       sosKind = k;
-      var naviOn = false; try{ naviOn = $("view-navi").classList.contains("active"); }catch(e){}
+      var naviOn = false; try{ naviOn = $("view-navi").classList.contains("active"); }catch(e){ _ign(e); }
       if(naviOn){ sosPending = false; openSosSheet(k, true); }   // viaVoice=true — 말로 연 것이므로 버튼 사용 기록(sos_open)은 남기지 않는다
       else { sosPending = true; showPreparedView(); }            // 길안내 화면이 아직 아니면 화면을 연 뒤 시트를 연다
       return null;   // 상담 화면용 이동 버튼은 만들지 않는다
@@ -6769,7 +6780,7 @@ window.NAVI = (function(){
             primary.geometry.forEach(function(c){ b.extend(new (KM().LatLng)(c[0], c[1])); });
             map.setBounds(b);
           }
-        }catch(e){}
+        }catch(e){ _ign(e); }
       }, 140);
     }
   }
@@ -6781,9 +6792,9 @@ window.NAVI = (function(){
     if(!map || !kakaoReady) return;
     // 앱 지도는 칸 크기가 바뀌어도 스스로 중심을 유지한다 — 여기서 중심을 다시 넣으면, 지도를 끌어
     // 목록이 접힌 직후(끌기 전 중심값으로) 지도를 되돌려 버린다(실기기 2026-10-19). 크기만 다시 알린다.
-    if(NMAP.on){ setTimeout(function(){ try{ map.relayout(); }catch(e){} }, 280); return; }
+    if(NMAP.on){ setTimeout(function(){ try{ map.relayout(); }catch(e){ _ign(e); } }, 280); return; }
     setTimeout(function(){
-      try{ var c=map.getCenter(); map.relayout(); map.setCenter(c); }catch(e){}
+      try{ var c=map.getCenter(); map.relayout(); map.setCenter(c); }catch(e){ _ign(e); }
     }, 280);
   }
   /* v2.16.0 — 목록 '크게' 단계. 손잡이 줄 오른쪽 '▲ 크게' 버튼(또는 손잡이를 위로 끌기)으로 들어가고,
@@ -6856,7 +6867,7 @@ window.NAVI = (function(){
         try{
           map.relayout();
           recenter();
-        }catch(e){}
+        }catch(e){ _ign(e); }
       }, 60);
     }
   }
@@ -6893,7 +6904,7 @@ window.NAVI = (function(){
       lo.hidden=false;
       lo.addEventListener("click", function(){
         if(guiding || simActive){ status("안내를 끝낸 뒤에 로그아웃할 수 있습니다."); return; }
-        try{ window.AccessNaviApp.logout(); }catch(e){}
+        try{ window.AccessNaviApp.logout(); }catch(e){ _ign(e); }
       });
     }
 
@@ -6970,7 +6981,7 @@ window.NAVI = (function(){
       var gy=null, gripTs=0, gripUpX=null, gripUpY=null;
       grip.addEventListener("pointerdown", function(ev){
         gy = (typeof ev.clientY==="number") ? ev.clientY : null;
-        try{ if(ev.pointerId != null) grip.setPointerCapture(ev.pointerId); }catch(e){}   // 밖으로 밀어 떼도 pointerup 이 손잡이로 온다
+        try{ if(ev.pointerId != null) grip.setPointerCapture(ev.pointerId); }catch(e){ _ign(e); }   // 밖으로 밀어 떼도 pointerup 이 손잡이로 온다
       });
       grip.addEventListener("pointercancel", function(){ gy = null; });
       // 손잡이로 펼치거나 접은 직후 브라우저가 같은 자리에 보내는 click 을 버린다(v2.11.0).
@@ -7021,7 +7032,7 @@ window.NAVI = (function(){
     // 서비스 이용 중이다 — 화면이 활성인 동안 60초마다 활동 신호를 보낸다.
     setInterval(function(){
       var naviActive=false;
-      try{ naviActive = $("view-navi").classList.contains("active"); }catch(e){}
+      try{ naviActive = $("view-navi").classList.contains("active"); }catch(e){ _ign(e); }
       if(guiding || simActive) sendActivity("guidance_heartbeat");
       else if(naviActive) sendActivity("navi_view_heartbeat");
     }, 60000);
@@ -7066,7 +7077,7 @@ window.NAVI = (function(){
           if(!maybeAutoExit()) advanceStep();
           followCamera();
         }, function(){}, {enableHighAccuracy: true, maximumAge: 0, timeout: 8000});
-      }catch(e){}
+      }catch(e){ _ign(e); }
     });
     // 지금 말하기 (v1.59.0) — 음성이 나오는 중에도 누르면 곧바로 듣는다
     var tb=$("naviTalkBtn");
@@ -7077,7 +7088,7 @@ window.NAVI = (function(){
     setInterval(function(){
       var el=$("naviMicState"); if(!el) return;
       var naviActive=false;
-      try{ naviActive = document.getElementById("view-navi").classList.contains("active"); }catch(e){}
+      try{ naviActive = document.getElementById("view-navi").classList.contains("active"); }catch(e){ _ign(e); }
       if(!naviActive) return;
       var txt, cls;
       var net = (window.__CHAT && window.__CHAT._net) ? window.__CHAT._net() : {};
@@ -7100,9 +7111,9 @@ window.NAVI = (function(){
     }, 600);
 
     // 넘겨받은 목적지가 주소에 있으면 그것부터 — 없으면 안내 도중 닫혔던 여정을 이어갈지 묻는다
-    var _h = null; try{ _h = parseHandoff(location.search); }catch(e){}
+    var _h = null; try{ _h = parseHandoff(location.search); }catch(e){ _ign(e); }
     if(_h){
-      try{ history.replaceState(null, "", location.pathname); }catch(e){}   // 새로 고침으로 되풀이되지 않게
+      try{ history.replaceState(null, "", location.pathname); }catch(e){ _ign(e); }   // 새로 고침으로 되풀이되지 않게
       handoff(_h);
     } else {
       offerTripResume();   // (v1.59.0)
@@ -7196,7 +7207,7 @@ window.NAVI = (function(){
       var rs=$("reportSheet"); if(rs && !rs.hidden){ closeReportSheet(true); return true; }
       if(choiceEl){ closeSpotChoice(); return true; }
       var tr=$("tripResumeModal"); if(tr){ var no=$("tripResumeNo"); if(no) no.click(); else tr.remove(); return true; }
-      var navi=false; try{ navi=$("view-navi").classList.contains("active"); }catch(e){}
+      var navi=false; try{ navi=$("view-navi").classList.contains("active"); }catch(e){ _ign(e); }
       if(navi && (guiding || simActive)){ openNaviEndModal(); return true; }
       return false;
     },
@@ -7273,7 +7284,7 @@ if ("serviceWorker" in navigator) {
    앱 안(이동경로 안내)은 앱의 로그아웃을 쓴다. */
 (function(){
   var b=document.getElementById("acctBtn"); if(!b) return;
-  try{ if(/[?&]acct=/.test(location.search)) history.replaceState(null,"",location.pathname+location.search.replace(/[?&]acct=[^&]*/,"").replace(/^&/,"?")+location.hash); }catch(e){}
+  try{ if(/[?&]acct=/.test(location.search)) history.replaceState(null,"",location.pathname+location.search.replace(/[?&]acct=[^&]*/,"").replace(/^&/,"?")+location.hash); }catch(e){ _ign(e); }
   if(window.__PRODUCT==="navi" || window.AccessNaviApp) return;
   fetch(withBase("/api/v1/whoami"),{credentials:"same-origin",cache:"no-store"})
     .then(function(r){ return r.ok ? r.json() : null; })

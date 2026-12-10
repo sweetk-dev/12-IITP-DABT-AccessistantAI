@@ -37,8 +37,6 @@ import com.kakao.vectormap.route.RouteLine
 import com.kakao.vectormap.route.RouteLineOptions
 import com.kakao.vectormap.route.RouteLineSegment
 import com.kakao.vectormap.route.RouteLineStyle
-import org.json.JSONArray
-import org.json.JSONObject
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -46,6 +44,9 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
 
 /**
  * 길안내 화면의 지도 칸을 그리는 카카오맵 Android SDK(v2) 지도 — 지도 엔진 준비와 시험 화면.
@@ -339,7 +340,7 @@ class NativeMapController(
         if (failed) return
         failed = true
         box.visibility = View.GONE
-        try { mapView?.finish() } catch (_: Exception) {}
+        try { mapView?.finish() } catch (e: Exception) { sdkFail("finish", e) }
         box.removeAllViews()
         mapView = null; kmap = null
         pending.clear(); forget()
@@ -382,7 +383,7 @@ class NativeMapController(
     /** 화면이 보낸 명령 묶음(JSON 배열). 지도가 아직 없으면 쌓아 두었다가 준비되면 차례로 실행한다. */
     fun apply(json: String) {
         if (failed) return
-        val arr = try { JSONArray(json) } catch (_: Exception) { return }
+        val arr = try { JSONArray(json) } catch (_: JSONException) { return }
         for (i in 0 until arr.length()) {
             val c = arr.optJSONObject(i) ?: continue
             when (c.optString("op")) {   // 진행 바는 지도 엔진과 무관 — 준비 전에도 바로 (앱 2.2.0)
@@ -434,17 +435,17 @@ class NativeMapController(
 
     private fun clearAll() {
         progressBar.visibility = View.GONE
-        labels.values.forEach { try { it.remove() } catch (_: Exception) {} }
+        labels.values.forEach { try { it.remove() } catch (e: Exception) { sdkFail("label remove", e) } }
         labels.clear(); labelIds.clear(); clickable.clear(); roles.clear()
-        lines.values.forEach { try { it.remove() } catch (_: Exception) {} }
+        lines.values.forEach { try { it.remove() } catch (e: Exception) { sdkFail("line remove", e) } }
         lines.clear(); linePts.clear()
         lastFollow = null; appliedDeg = null; zoomTarget = -1
     }
 
     private fun remove(id: String) {
-        labels.remove(id)?.let { l -> labelIds.remove(l); try { l.remove() } catch (_: Exception) {} }
+        labels.remove(id)?.let { l -> labelIds.remove(l); try { l.remove() } catch (e: Exception) { sdkFail("label remove", e) } }
         clickable.remove(id); roles.remove(id)
-        lines.remove(id)?.let { try { it.remove() } catch (_: Exception) {} }
+        lines.remove(id)?.let { try { it.remove() } catch (e: Exception) { sdkFail("line remove", e) } }
         if (linePts.remove(id) != null && linePts.isEmpty()) {
             // 경로를 다 지웠다(안내 종료·경로 지우기) — 지도를 다시 북쪽 위로, 화살표도 위로
             appliedDeg = null; lastFollow = null
@@ -546,7 +547,7 @@ class NativeMapController(
         }
     }
 
-    private fun safeColor(s: String) = try { Color.parseColor(s) } catch (_: Exception) { Color.parseColor("#2563EB") }
+    private fun safeColor(s: String) = try { Color.parseColor(s) } catch (_: IllegalArgumentException) { Color.parseColor("#2563EB") }
 
     // ───────────────────────── 경로선 ─────────────────────────
 
@@ -666,10 +667,15 @@ class NativeMapController(
 
     // ───────────────────────── 생명주기 ─────────────────────────
 
-    fun resume() { try { mapView?.resume() } catch (_: Exception) {} }
-    fun pause() { try { mapView?.pause() } catch (_: Exception) {} }
+    // 지도 SDK 는 던지는 예외 종류를 밝히지 않는다 — 좁히면 안내 중 앱이 꺼질 수 있어 넓게 받고 기록만 남긴다
+    private fun sdkFail(what: String, e: Exception) {
+        Log.w(TAG, "map sdk $what failed: " + e.javaClass.simpleName)
+    }
+
+    fun resume() { try { mapView?.resume() } catch (e: Exception) { sdkFail("resume", e) } }
+    fun pause() { try { mapView?.pause() } catch (e: Exception) { sdkFail("pause", e) } }
     fun destroy() {
-        try { mapView?.finish() } catch (_: Exception) {}
+        try { mapView?.finish() } catch (e: Exception) { sdkFail("finish", e) }
         mapView = null; kmap = null
         pending.clear(); forget()
         (box.parent as? ViewGroup)?.removeView(box)
