@@ -10,11 +10,13 @@
 #                평문 비밀번호는 받지 않는다.
 #   ADMIN_AUTH   기본 "required". "off" 는 로컬 개발 전용(확인을 건너뛰고 기동 로그에 경고).
 #   ADMIN_AUTH_REALM  로그인 창에 보이는 이름(기본 "AccessistantAI admin").
+#   ADMIN_TRUSTED_PROXIES  앞단(프록시) 주소 대역, 콤마 구분 CIDR. 비우면 사설·루프백 대역을 앞단으로 본다.
 # ADMIN_USERS 가 비어 있고 off 도 아니면 관리자 경로는 503 으로 닫힌다(설정 누락을 열림으로 두지 않는다).
 import base64
 import binascii
 import hashlib
 import hmac
+import ipaddress
 import logging
 import os
 import threading
@@ -29,12 +31,12 @@ _ALGO = "pbkdf2_sha256"
 _ITERATIONS = 240_000
 _OK_TTL_S = 600            # 확인에 성공한 자격은 이 시간 동안 다시 계산하지 않는다(콘솔은 요청이 잦다)
 _FAIL_WINDOW_S = 300
-_FAIL_LIMIT = 10           # 같은 주소에서 창 안에 이만큼 틀리면 잠시 거부한다
+_FAIL_LIMIT = 10           # 같은 주소(가려낼 수 없으면 같은 계정)에서 창 안에 이만큼 틀리면 잠시 거부한다
 _UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 
 _lock = threading.Lock()
 _ok_cache = {}             # sha256(계정\0비밀번호\0해시) → 만료 시각
-_fails = {}                # 접속 주소 → [실패 시각, ...]
+_fails = {}                # 접속 주소 또는 "acct:계정" → [실패 시각, ...]
 _dummy_hash = None         # 없는 계정일 때 대신 계산할 저장값(한 번만 만든다)
 
 
@@ -93,14 +95,63 @@ def _challenge(detail: str) -> HTTPException:
         "Cache-Control": "no-store"})
 
 
-def _client_key(request: Request) -> str:
-    # 프록시 뒤에서는 X-Forwarded-For 의 **마지막** 값(앞단이 덧붙인 실제 접속 주소)을 쓴다.
-    # 첫 값은 요청을 보내는 쪽이 넣을 수 있어, 그 값을 쓰면 요청마다 주소를 바꿔 실패 제한을 피하거나
-    # 관리자의 주소를 대신 잠글 수 있다. 직접 접속이면 연결 주소.
-    fwd = [v.strip() for v in (request.headers.get("x-forwarded-for") or "").split(",") if v.strip()]
-    if fwd:
-        return "".join(ch for ch in fwd[-1][:64] if ch.isalnum() or ch in ".:")
-    return (request.client.host if request.client else "") or "-"
+# 앞단으로 보는 기본 대역: RFC 1918 사설(10/8 · 172.16/12 · 192.168/16), 루프백(127/8), 링크 로컬(169.254/16)
+# 과 IPv6 의 같은 종류. IPv4 는 (시작 주소 정수, 접두 길이)로 적는다.
+_DEFAULT_PROXY_NETS = [ipaddress.ip_network(n) for n in (
+    (0x0A000000, 8), (0xAC100000, 12), (0xC0A80000, 16), (0x7F000000, 8), (0xA9FE0000, 16),
+    "::1/128", "fc00::/7", "fe80::/10")]
+
+
+def _proxy_nets():
+    nets = []
+    for item in (os.environ.get("ADMIN_TRUSTED_PROXIES") or "").split(","):
+        try:
+            if item.strip():
+                nets.append(ipaddress.ip_network(item.strip(), strict=False))
+        except ValueError:
+            logger.warning("ADMIN_TRUSTED_PROXIES 항목을 읽지 못했습니다: %s", item.strip()[:40])
+    return nets or _DEFAULT_PROXY_NETS
+
+
+def _is_proxy(ip, nets) -> bool:
+    ip = getattr(ip, "ipv4_mapped", None) or ip
+    return any(ip.version == n.version and ip in n for n in nets)
+
+
+def _client_addr(request: Request) -> str:
+    """앞단을 거쳐 온 요청의 실제 접속 주소. 가려낼 수 없으면 "".
+
+    X-Forwarded-For 는 앞단마다 자기가 본 주소를 뒤에 덧붙인다. 앞단이 여러 겹이면 마지막 값은
+    바로 앞 프록시의 주소라 모든 요청이 같은 값이 되고, 첫 값은 요청을 보내는 쪽이 넣을 수 있다.
+    그래서 연결 주소부터 거꾸로 훑어 앞단 대역이 아닌 첫 주소를 쓴다. 형식이 틀린 값이 나오면
+    그 앞쪽은 믿지 않는다.
+    """
+    chain = [v.strip() for v in (request.headers.get("x-forwarded-for") or "")[:512].split(",") if v.strip()]
+    nets = _proxy_nets()
+    peer = (request.client.host if request.client else "") or ""
+    try:
+        ip = ipaddress.ip_address(peer)
+        if not _is_proxy(ip, nets):
+            return str(getattr(ip, "ipv4_mapped", None) or ip)
+    except ValueError:
+        pass                      # 연결 주소가 IP 가 아니면(유닉스 소켓 등) 앞단으로 본다
+    for value in reversed(chain):
+        try:
+            ip = ipaddress.ip_address(value.strip("[]"))
+        except ValueError:
+            return ""
+        if not _is_proxy(ip, nets):
+            return str(getattr(ip, "ipv4_mapped", None) or ip)
+    return ""
+
+
+def _fail_key(request: Request, name: str) -> str:
+    # 접속 주소를 가려낼 수 없으면(앞단 대역 안에서 온 요청) 주소 하나에 모든 요청이 묶이지 않게
+    # 계정 이름으로 센다.
+    addr = _client_addr(request)
+    if addr:
+        return addr
+    return "acct:" + "".join(ch for ch in name[:64] if ch.isalnum() or ch in "._-@")
 
 
 def _too_many_failures(key: str, now: float) -> bool:
@@ -166,15 +217,15 @@ def require_admin(request: Request) -> str:
     users = _users()
     if not users:
         raise HTTPException(status_code=503, detail="관리자 인증이 설정되지 않았습니다(ADMIN_USERS)")
-    now = time.time()
-    key = _client_key(request)
-    if _too_many_failures(key, now):
-        raise HTTPException(status_code=429, detail="로그인 실패가 많습니다. 잠시 뒤 다시 시도하세요",
-                            headers={"Retry-After": str(_FAIL_WINDOW_S)})
     cred = _parse_basic(request.headers.get("authorization"))
     if cred is None:
         raise _challenge("관리자 로그인이 필요합니다")
     name, password = cred
+    now = time.time()
+    key = _fail_key(request, name)
+    if _too_many_failures(key, now):
+        raise HTTPException(status_code=429, detail="로그인 실패가 많습니다. 잠시 뒤 다시 시도하세요",
+                            headers={"Retry-After": str(_FAIL_WINDOW_S)})
     stored = users.get(name)
     token = hashlib.sha256(("%s\0%s\0%s" % (name, password, stored)).encode("utf-8")).hexdigest()
     with _lock:

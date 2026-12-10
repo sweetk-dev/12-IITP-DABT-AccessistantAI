@@ -101,17 +101,46 @@ def test_repeated_failures_throttled(client, monkeypatch):
     assert r.status_code == 429 and r.headers.get("retry-after")
 
 
-def test_forwarded_address_uses_last_hop(client, monkeypatch):
-    """실패 횟수는 앞단이 덧붙인 마지막 주소로 센다 — 첫 값을 바꿔 가며 제한을 피할 수 없다."""
+def test_forwarded_address_skips_proxy_hops(client, monkeypatch):
+    """실패 횟수는 앞단 대역을 건너뛴 첫 주소로 센다 — 앞단이 여러 겹이어도 요청이 한 주소로 묶이지 않고,
+    보내는 쪽이 넣은 앞쪽 값을 바꿔 가며 제한을 피할 수도 없다."""
     monkeypatch.setattr(admin_auth, "_FAIL_LIMIT", 3)
     for i in range(3):
-        h = {**_basic("ops", "bad"), "X-Forwarded-For": "203.0.113.%d, 198.51.100.7" % i}
+        h = {**_basic("ops", "bad"), "X-Forwarded-For": "203.0.113.%d, 198.51.100.7, 172.18.0.1" % i}
         assert client.get("/admin/api/ping", headers=h).status_code == 401
-    h = {**_basic("ops", _PW), "X-Forwarded-For": "203.0.113.99, 198.51.100.7"}
+    h = {**_basic("ops", _PW), "X-Forwarded-For": "203.0.113.99, 198.51.100.7, 172.18.0.1"}
     assert client.get("/admin/api/ping", headers=h).status_code == 429
-    # 마지막 주소가 다르면 별개로 센다
-    h = {**_basic("ops", _PW), "X-Forwarded-For": "198.51.100.7, 198.51.100.8"}
+    # 같은 앞단을 거친 다른 접속 주소는 별개로 센다
+    h = {**_basic("ops", _PW), "X-Forwarded-For": "198.51.100.8, 172.18.0.1"}
     assert client.get("/admin/api/ping", headers=h).status_code == 200
+
+
+def test_client_addr_resolution(monkeypatch):
+    class _Req:
+        def __init__(self, xff, peer):
+            self.headers = {"x-forwarded-for": xff} if xff else {}
+            self.client = type("C", (), {"host": peer})()
+
+    monkeypatch.delenv("ADMIN_TRUSTED_PROXIES", raising=False)
+    assert admin_auth._client_addr(_Req("198.51.100.7", "172.18.0.2")) == "198.51.100.7"
+    assert admin_auth._client_addr(_Req("203.0.113.9, 198.51.100.7, 192.168.122.1", "127.0.0.1")) == "198.51.100.7"
+    assert admin_auth._client_addr(_Req("", "198.51.100.7")) == "198.51.100.7"
+    # 앞단 대역 안에서만 온 요청·형식이 틀린 값은 주소를 가려내지 않는다
+    assert admin_auth._client_addr(_Req("10.0.0.5", "172.18.0.2")) == ""
+    assert admin_auth._client_addr(_Req("198.51.100.7, zz", "172.18.0.2")) == ""
+    # 앞단 대역을 지정하면 그 대역만 건너뛴다
+    monkeypatch.setenv("ADMIN_TRUSTED_PROXIES", "172.18.0.0/16")
+    assert admin_auth._client_addr(_Req("198.51.100.7, 10.0.0.5", "172.18.0.2")) == "10.0.0.5"
+
+
+def test_unknown_address_counts_per_account(client, monkeypatch):
+    """접속 주소를 가려낼 수 없으면 계정별로 센다 — 한 계정의 실패가 다른 계정을 막지 않는다."""
+    monkeypatch.setattr(admin_auth, "_FAIL_LIMIT", 3)
+    h = {"X-Forwarded-For": "10.0.0.5, 172.18.0.1"}
+    for _ in range(3):
+        assert client.get("/admin/api/ping", headers={**_basic("nobody", "bad"), **h}).status_code == 401
+    assert client.get("/admin/api/ping", headers={**_basic("nobody", "bad"), **h}).status_code == 429
+    assert client.get("/admin/api/ping", headers={**_basic("ops", _PW), **h}).status_code == 200
 
 
 def test_oversized_header_rejected(client):
