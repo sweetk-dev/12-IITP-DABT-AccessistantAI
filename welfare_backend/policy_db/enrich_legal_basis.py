@@ -111,9 +111,9 @@ _FIELDS = {
 }
 
 def resolve_law_id(name, target, oc, sleep=0.34):
-    """law.go.kr 검색 -> best match dict 또는 None. 표준 라이브러리만 사용."""
+    """law.go.kr 검색 -> best match dict 또는 None."""
     import urllib.parse, urllib.request
-    from xml.etree import ElementTree as ET
+    from defusedxml import ElementTree as ET   # 외부 응답 XML 은 엔티티 선언을 받지 않는 파서로 읽는다
     if target not in _FIELDS:
         return {"mapping_status": "not_applicable"}
     item_tag, id_tag, serial_tag, name_tag, eff_tag, cur_tag = _FIELDS[target]

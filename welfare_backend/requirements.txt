@@ -15,6 +15,7 @@ jsonschema>=4.21
 # 추출 우선순위: trafilatura → main 컨테이너 셀렉터 → readability → 전체 body
 beautifulsoup4>=4.12
 lxml>=5.1
+defusedxml>=0.7.1
 readability-lxml>=0.8
 trafilatura>=2.0
 pypdf>=4.0
