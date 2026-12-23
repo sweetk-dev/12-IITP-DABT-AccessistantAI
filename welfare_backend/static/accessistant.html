@@ -622,9 +622,13 @@ html[data-product="navi"] .app{max-width:none;}
 .asks button:hover{color:var(--c-primary);}
 .disc{margin-top:0;padding-top:20px;text-align:left;font-size:.92rem;line-height:1.6;}
 .alert{border-radius:8px;border:0;background:var(--c-warning-soft);color:var(--c-text);font-size:1rem;}
-html[data-product="navi"] .asks,html[data-product="navi"] .voicepick,html[data-product="navi"] .home .scene{display:none;}
-html[data-product="navi"] #view-mode .home{max-width:560px;width:100%;margin:0 auto;}
-html[data-product="navi"] #modeNaviBtn{border:0;border-radius:8px;min-height:72px;padding:12px 20px;margin-top:24px;}
+html[data-product="navi"] .asks,html[data-product="navi"] .voicepick{display:none;}
+html[data-product="navi"] .home .scene{justify-content:flex-end;margin:28px calc(var(--side) * -1) 0 0;}
+html[data-product="navi"] .home .scene img{width:min(100%,540px);height:auto;}
+/* 그림은 화면 오른쪽 끝까지 이어진다. 원본 그림의 오른쪽이 화면 끝에서 잘리도록 그려져 있다. */
+html[data-product="navi"]{--side:max(20px,calc(50vw - 260px));}
+html[data-product="navi"] #view-mode .home{max-width:none;width:100%;margin:0;padding-left:var(--side);padding-right:var(--side);overflow-x:hidden;}
+html[data-product="navi"] #modeNaviBtn{border:0;border-radius:8px;min-height:72px;padding:12px 20px;margin-top:20px;}
 
 #modeNaviBtn>span[aria-hidden]:last-child{font-size:26px;line-height:1;font-weight:400;}
 
@@ -649,6 +653,7 @@ html[data-product="navi"] #modeNaviBtn{border:0;border-radius:8px;min-height:72p
 #chat .bubble--src a{display:inline-flex;align-items:center;min-height:44px;color:var(--c-primary);font-size:1rem;}
 #chat .bubble--nav .navjump{min-height:56px;border:0;background:var(--c-primary);color:#fff;font-size:1.05rem;font-weight:700;border-radius:8px;}
 #chat .bubble--tool,#chat .bubble--sys{align-self:flex-start;color:var(--c-text-muted);font-size:.92rem;font-weight:400;}
+#chat .bubble--sys.link{display:none;}
 #chat .bubble--err,#chat .bubble--loc{align-self:stretch;text-align:left;padding:14px 16px;background:var(--c-warning-soft);color:var(--c-text);font-size:1rem;font-weight:500;border-radius:8px;}
 #chat .bubble--loc .locask{margin:12px 0 0;min-height:54px;background:var(--c-primary);border-radius:8px;}
 .voicebar.show{display:block;background:#fff;color:var(--c-text);padding:0 16px 4px;}
@@ -711,10 +716,13 @@ html[data-product="navi"] #modeNaviBtn{border:0;border-radius:8px;min-height:72p
 .sos-src,.sos-grp-desc,.sos-note{font-size:.85em;color:var(--c-text-muted);}
 
 /* 길안내 — 처음 화면과 유형 고르기 */
-#view-intro .intro{background:#fff;padding:28px 20px 20px;}
-.intro{width:100%;max-width:560px;margin:0 auto;}
+#view-intro .intro{background:#fff;padding:28px var(--side,20px) 20px;overflow-x:hidden;}
+.intro{width:100%;}
 .intro h1{font-size:1.75rem;font-weight:800;text-align:left;line-height:1.3;letter-spacing:-.025em;}
 .intro .intro-sub{text-align:left;font-size:1.05rem;}
+.intro .intro-pic{margin:auto calc(var(--side,20px) * -1) 0 0;padding-top:20px;border-bottom:3px solid #14171C;}
+.intro .intro-pic img{display:block;width:min(100%,540px);margin-left:auto;height:auto;margin-bottom:-2px;}
+@media (max-height:560px){.intro .intro-pic{display:none;}}
 .intro .mark,.intro .mark--sm{width:52px;height:52px;margin:0 0 18px;border-radius:0;box-shadow:none;justify-content:flex-start;}
 .intro .mark img,.intro .mark--sm img{width:44px;height:44px;}
 .intro ol{list-style:none;padding:0;counter-reset:n;border-top:1px solid #14171C;}
@@ -1079,7 +1087,7 @@ function chatDayLabel(){var d=new Date();return d.getFullYear()+"\ub144 "+(d.get
   // 답하는 목소리 — 고른 값은 이 기기에 남기고 '말로 물어보기'에 적용한다
   (function(){
     var seg=document.getElementById("voiceSeg"), go=document.getElementById("askVoiceBtn"), pic=document.getElementById("homePic");
-    if(pic) pic.src=withBase("/static/walk-pair.webp");
+    if(pic) pic.src=PRODUCT==="navi" ? withBase("/static/walk-ride.webp") : withBase("/static/walk-pair.webp");
     if(!seg||!go) return;
     function pick(v){
       go.setAttribute("data-voice",v);
@@ -1753,7 +1761,7 @@ function chatDayLabel(){var d=new Date();return d.getFullYear()+"\ub144 "+(d.get
       document.querySelectorAll(".agent-btn").forEach(b => b.disabled = true);
       const label = textOnly ? "정책상담원" : (selectedVoice === "male" ? "남성 정책상담원" : "여성 정책상담원");
       $("agentBadge").textContent = `상담원: ${label}`;
-      addBubble("sys", `${label} 연결 중...`);
+      addBubble("sys link", `${label} 연결 중...`);
       window.__sessionVoice = selectedVoice;   // 길안내 TTS 도 같은 보이스 사용
       await connectWs(selectedVoice);
     });
@@ -1797,7 +1805,7 @@ function chatDayLabel(){var d=new Date();return d.getFullYear()+"\ub144 "+(d.get
       $("controls").classList.add("active");
       $("textInput").disabled = false;
       $("sendTextBtn").disabled = false;
-      addBubble("sys", "상담 시작");
+      addBubble("sys link", "상담 시작");
       if (window.__firstAsk) { $("textInput").value = window.__firstAsk; window.__firstAsk = ""; $("sendTextBtn").click(); }   // 첫 화면에서 고른 질문 예시
       // 마이크 자동 켜기 ([GRAFT] 텍스트 전용 모드에서는 건너뜀 — 텍스트 입력은 위에서 이미 활성화됨)
       if (!textOnly) {
@@ -6228,6 +6236,7 @@ window.NAVI = (function(){
         if(src0) img.src=src0.src; img.alt="로고"; mk.appendChild(img); box.appendChild(mk);
         box.appendChild(el("h1",null,"이동경로 추천"));
         box.appendChild(el("p","intro-sub","휠체어 이용자를 위한 무장애 길안내와 관광지 안내 서비스입니다. 처음 한 번만 간단히 소개해 드릴게요."));
+        var pic0=el("div","intro-pic"), pi0=document.createElement("img"); pi0.src=withBase("/static/walk-ride.webp"); pi0.alt=""; pi0.width=960; pi0.height=507; pic0.appendChild(pi0); box.appendChild(pic0);
         box.appendChild(dots(0));
         var a0=el("div","intro-acts"); a0.appendChild(btn("다음",null,function(){ page=1; render(); })); box.appendChild(a0);
       } else if(p===1){

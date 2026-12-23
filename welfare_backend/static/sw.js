@@ -7,7 +7,7 @@ const BASE = self.location.pathname.replace(/\/static\/sw\.js$/, "");
 const SHELL = ["/static/accessistant.html", "/static/manifest.webmanifest", "/static/logo.svg",
   "/static/icons/icon-192.png", "/static/icons/icon-512.png",
   "/static/icons/icon-maskable-192.png", "/static/icons/icon-maskable-512.png",
-  "/static/icons/apple-touch-icon-180.png", "/static/walk-pair.webp",
+  "/static/icons/apple-touch-icon-180.png", "/static/walk-pair.webp", "/static/walk-ride.webp",
   "/static/fonts/pretendard.css", "/static/fonts/pretendard-core.woff2"].map((p) => BASE + p);
 
 self.addEventListener("install", (e) => {
