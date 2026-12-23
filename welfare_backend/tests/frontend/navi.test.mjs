@@ -444,8 +444,8 @@ check("다음 방향 띠·전체 경로 바 표시 (v2.21.0)", () => {
   assert.ok($("rbMe"), "내 위치 표식 없음");
   assert.ok($("rbMe").classList.contains("pb-electric"), "기본 전동 기준 아이콘이 아님");
   assert.ok($("rbMe").querySelector("svg"), "휠체어 아이콘 없음");
-  const marks = [...$("rbTrack").querySelectorAll(".rb-mark")].map((m) => m.textContent);
-  assert.ok(marks.includes("🧱"), "턱낮춤 없는 횡단보도는 턱 표식이어야 함: " + marks.join(","));   // 같은 지점의 횡단보도 표식보다 턱이 우선
+  const marks = [...$("rbTrack").querySelectorAll(".rb-mark")].map((m) => m.getAttribute("data-ic"));
+  assert.ok(marks.includes("curb"), "턱낮춤 없는 횡단보도는 턱 표식이어야 함: " + marks.join(","));   // 같은 지점의 횡단보도 표식보다 턱이 우선
   assert.ok($("mvBanner").compareDocumentPosition($("naviMap")) & window.Node.DOCUMENT_POSITION_FOLLOWING, "띠가 지도 앞(위)에 있지 않음");
 });
 
@@ -468,7 +468,7 @@ check("앞 안내가 끝난 뒤 다음 스텝 안내 재발화", () => {
 });
 check("스텝 전환 뒤 방향 띠는 도착 표식, 진행 바가 채워짐 (v2.21.0)", () => {
   assert.match($("mvIns").textContent, /도착/);
-  assert.equal($("mvArrow").textContent.trim(), "🏁");
+  assert.ok($("mvArrow").querySelector('[data-ic="arrive"]'), "도착 기호가 아님");
   assert.ok(parseFloat($("rbFill").style.height) > 0, "진행 바가 채워지지 않음: " + $("rbFill").style.height);
   assert.equal($("rbMe").style.bottom, $("rbFill").style.height, "내 위치 표식이 채움 높이와 다름");
 });
@@ -653,7 +653,7 @@ check("정책 템플릿: 표준 5섹션 아이콘 블록 렌더", () => {
   assert.ok(polTarget.querySelector(".p-sec--how"), "신청 방법 없음");
   assert.ok(polTarget.querySelector(".p-sec--docs"), "구비 서류 없음");
   assert.ok(polTarget.querySelector(".p-sec--contact"), "문의처 없음");
-  assert.match(polTarget.querySelector(".p-sec--target .p-sec__h").textContent, /👥 지원 대상/);
+  assert.match(polTarget.querySelector(".p-sec--target .p-sec__h").textContent, /^지원 대상$/);
   assert.match(polTarget.querySelector(".p-sec--target .p-sec__b").textContent, /만 6세~65세 미만/);
 });
 check("정책 템플릿: 섹션 내부 강조·유의사항 유지", () => {
@@ -1154,7 +1154,7 @@ check("트랙 업로드에 참여자 식별 필드가 없다 (route_id 익명)",
 
 /* ===== v1.35.0: 종료 버튼 서비스 종료 + 신고 버튼 축소 + 경로 이탈 자동 재안내 ===== */
 check("신고 버튼 축소 — 짧은 라벨 + 절반 크기 패딩 (지도 가림 최소화)", () => {
-  assert.equal($("naviReportBtn").textContent, "🚧 신고");
+  assert.equal($("naviReportBtn").textContent, "신고");
   assert.match(HTML, /\.reportbtn\{[^}]*padding:9px 10px/);
 });
 
@@ -1538,8 +1538,8 @@ check("버스 카드: 실시간 저상 확인 결과가 고정 경고를 대체�
 check("지하철 카드: 승차역 승강기 출입구·장애인화장실, 하차역 리프트 경고", () => {
   const sub = [...window.document.querySelectorAll(".leg-card")].find((c) => /1호선/.test(c.textContent));
   assert.ok(sub, "지하철 카드 없음");
-  assert.match(sub.textContent, /승차 🛗 안양역 승강기: 2번 출입구 — \(2F\) 1번출구 맞이방 서쪽 외 1곳 · ♿ 장애인화장실 있음/);
-  assert.match(sub.textContent, /하차 ⚠ 명학역은 휠체어리프트만 있어/);
+  assert.match(sub.textContent, /승차 안양역 승강기: 2번 출입구 — \(2F\) 1번출구 맞이방 서쪽 외 1곳 · 장애인화장실 있음/);
+  assert.match(sub.textContent, /하차 명학역은 휠체어리프트만 있어/);
 });
 const startBtn2 = [...$("naviSheetBody").querySelectorAll("button")].find((b) => b.textContent === "안내 시작");
 window.NAVI.attachWs(fakeWs);
@@ -2203,7 +2203,7 @@ check("시트 손잡이가 시트 맨 위에 붙고(위 여백 0) 상하 간격�
   });
   check("정적 자원이 바뀌었으므로 서비스워커 캐시 이름이 올라가고 셸에 아이콘이 들어간다 (v1.46.1)", () => {
     const SW = readFileSync(new URL("../../static/sw.js", import.meta.url), "utf8");
-    assert.match(SW, /const CACHE = "accessistant-v7";/);   // v1.49.0 긴급·편의 시트로 셸이 바뀜 → v2.1.0 하위 경로 배포 대응 → v2.35.0 계정 바꾸기·실패 응답 미캐시
+    assert.match(SW, /const CACHE = "accessistant-v8";/);   // v2.38.0 글꼴·그림 추가 · v1.49.0 긴급·편의 시트로 셸이 바뀜 → v2.1.0 하위 경로 배포 대응 → v2.35.0 계정 바꾸기·실패 응답 미캐시
     assert.match(SW, /"\/static\/icons\/icon-512\.png"/);
     assert.match(SW, /"\/static\/icons\/apple-touch-icon-180\.png"/);
   });
@@ -3210,12 +3210,12 @@ check("시트 손잡이가 시트 맨 위에 붙고(위 여백 0) 상하 간격�
     assert.equal(NF.sosItems().food.length, 2);
   });
   await sleep(30);
-  check("식당 탭 — 확인된 곳은 ♿ 표시·시설 목록, 정보 없음은 전화 확인·실태조사 주의문", () => {
+  check("식당 탭 — 확인된 곳은 출입 상태·시설 목록, 정보 없음은 전화 확인·실태조사 주의문", () => {
     assert.equal($("sosSheet").hidden, false);
     assert.equal($("sosTabs").querySelector("button[data-kind='food']").getAttribute("aria-pressed"), "true");
     const cards = [...$("sosList").querySelectorAll(".sos-card")];
     assert.equal(cards.length, 2);
-    assert.match(cards[0].textContent, /♿ 접근로·경사로 확인 — 접근로·경사로, 장애인 화장실/);
+    assert.match(cards[0].textContent, /접근로·경사로 확인 — 접근로·경사로, 장애인 화장실/);
     assert.match(cards[0].textContent, /220m · 안양시 동안구 1 · 한식/);
     assert.match(cards[1].textContent, /휠체어 정보 없음 · 방문 전 전화로 확인해 주세요/);
     assert.match(cards[1].textContent, /※ 건물 단위 실태조사/);
@@ -3223,7 +3223,7 @@ check("시트 손잡이가 시트 맨 위에 붙고(위 여백 0) 상하 간격�
   });
   check("식당 탭 — 근처 장애인 화장실 한 줄 (v1.56.0): own / nearby 이름·거리·운영시간", () => {
     const cards = [...$("sosList").querySelectorAll(".sos-card")];
-    assert.match(cards[0].querySelector(".sos-toilet").textContent, /🚻 장애인 화장실 있음\(등록\)/);
+    assert.match(cards[0].querySelector(".sos-toilet").textContent, /^장애인 화장실 있음\(등록\)/);
     assert.match(cards[1].querySelector(".sos-toilet").textContent, /가게 화장실 정보 없음 · 근처 장애인 화장실: 공원 공중화장실 44m \(24시간\)/);
     assert.ok(!cards[0].querySelector(".sos-toilet").classList.contains("unknown"));
   });
@@ -3378,11 +3378,11 @@ check("시트 손잡이가 시트 맨 위에 붙고(위 여백 0) 상하 간격�
   NL.showRoute(JSON.parse(JSON.stringify(LR)), "김중업건축박물관");
   await sleep(30);
   const count = (hay, needle) => hay.split(needle).length - 1;
-  check("리프트 승강장: 경로 요약에 별도 주의 상자(⚠ 승강장 주의)가 한 번만 보인다 (v2.0.8)", () => {
+  check("리프트 승강장: 경로 요약에 별도 주의 상자(승강장 주의)가 한 번만 보인다 (v2.0.8)", () => {
     const box = $("platWarn");
     assert.ok(box, "주의 상자 없음");
     assert.ok(box.classList.contains("plat-warn"));
-    assert.equal(box.textContent, "⚠ 승강장 주의 — " + WARN);
+    assert.equal(box.textContent, "승강장 주의: " + WARN);
     const t = $("naviSheetBody").textContent;
     assert.equal(count(t, WARN), 1, "주의 문장이 요약 주석·구간 카드에 되풀이됐다");
     assert.match(t, /다른 경고 한 줄/, "다른 경고는 종전대로 보여야 한다");
@@ -3428,7 +3428,7 @@ check("시트 손잡이가 시트 맨 위에 붙고(위 여백 0) 상하 간격�
     const card = window.document.querySelector(".step-now");
     assert.equal(count(card.textContent, SHORT_ALIGHT), 1, card.textContent);
     const badges = [...card.querySelectorAll(".wr")].map((e) => e.textContent);
-    assert.deepEqual(badges, ["⚠ 승강설비를 사전 확인하세요"]);
+    assert.deepEqual(badges, ["승강설비를 사전 확인하세요"]);
   });
   NL.clearRouteDisplay(); NL.resetTrip();
 
@@ -3443,7 +3443,7 @@ check("시트 손잡이가 시트 맨 위에 붙고(위 여백 0) 상하 간격�
   NL.showRoute(SR, "목적지");
   await sleep(30);
   check("역 안 출발 리프트 승강장: 주의 상자 표시 · 안내 시작 전 별도 발화는 없음 (v2.0.8)", () => {
-    assert.equal($("platWarn").textContent, "⚠ 승강장 주의 — " + WARN);
+    assert.equal($("platWarn").textContent, "승강장 주의: " + WARN);
     assert.equal(window.NAVI._internals().platformCautionSpeech(SR.routes[0]), "");
   });
   NL.clearRouteDisplay(); NL.resetTrip();
