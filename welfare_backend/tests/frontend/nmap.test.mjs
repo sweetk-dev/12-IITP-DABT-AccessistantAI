@@ -56,7 +56,7 @@ function fakeKakao(stats) {
 
 async function boot({ nativeMap = true, app = true, ver = "2.1.0" } = {}) {
   const cmds = [], rects = [], stats = {}, spoken = [];
-  const dom = new JSDOM(HTML, { runScripts: "dangerously", pretendToBeVisual: true, url: "https://example.test/navi",
+  const dom = new JSDOM(HTML, { runScripts: "dangerously", pretendToBeVisual: true, url: "https://example.test/navi?sim=1",
     beforeParse(win) {
       Object.defineProperty(win.navigator, "userAgent", { value: "Mozilla/5.0 (Linux; Android 15) AccessNaviApp/2.1.0" });
       if (app) win.AccessNaviApp = {
@@ -440,6 +440,39 @@ check("앱 지도 다리가 없으면 웹 지도", () => {
   assert.equal(C.w.NAVI._internals().nmap().on, false);
   assert.equal(C.stats.Map, 1);
 });
+
+// ── v2.38.0: 큰 화살표 판 — 앱 2.3.0 부터 앱이 지도 위에 그린다. 이전 앱은 지도 위 띠에 같은 내용을 보인다 ──
+for (const ver of ["2.2.3", "2.3.0"]) {
+  const T = await boot({ ver });
+  const NT = T.w.NAVI._internals(), $T = (id) => T.w.document.getElementById(id);
+  T.w.NAVI.openNavi(); await sleep(40);
+  T.fix(37.39, 126.95); await sleep(100);
+  const A = [37.39, 126.95], B = [37.39, 126.9511], C2 = [37.3909, 126.9511];
+  NT.showRoute({ route_id: "r_pan", destination: { poi_id: "TBF-1" }, fallback: { used: false },
+    routes: [{ summary: { total_distance_m: 197, duration_sec: 200, max_slope_deg: 0, stairs_cnt: 0, crossing_cnt: 0, warnings: [] }, geometry: [A, B, C2],
+      steps: [{ idx: 0, maneuver: "depart", instruction: "이동합니다.", distance_m: 97, coord: A, warnings: [] },
+        { idx: 1, maneuver: "left", instruction: "왼쪽으로 돕니다.", distance_m: 100, coord: B, warnings: [] },
+        { idx: 2, maneuver: "arrive", instruction: "도착했습니다.", distance_m: 0, coord: C2, warnings: [] }] }] }, "가까운 곳");
+  NT.startGuidance(); await sleep(60);
+  const turns = () => ops(T.cmds, "turn");
+  if (ver === "2.2.3") check("이전 앱(2.2.3): 판 명령을 보내지 않고 띠에 화살표와 거리를 보인다", () => {
+    assert.equal(turns().length, 0); assert.ok($T("view-navi").classList.contains("oldmap"));
+    assert.match($T("mvDist").textContent, /\d+m/); assert.match($T("mvIns").textContent, /왼쪽/);
+  });
+  else {
+    check("앱 2.3.0: 판에 그릴 그림·글자·글자 크기를 보낸다", () => {
+      const c = turns().at(-1); assert.ok(c); assert.equal(c.icon, "left"); assert.match(c.big, /\d+m/); assert.match(c.sub, /왼쪽/); assert.equal(c.fold, false); assert.ok(c.fs > 0);
+      assert.ok(!$T("view-navi").classList.contains("oldmap"));
+    });
+    NT.foldPan(true); await sleep(20);
+    check("앱 2.3.0: 접은 판을 보내고, 누르면 다시 편다", () => {
+      assert.equal(turns().at(-1).fold, true); T.w.__NMAP.emit("unfold", {}); assert.equal(NT.panFolded(), false);
+    });
+    await sleep(20);
+    NT.clearRouteDisplay(); await sleep(20);
+    check("앱 2.3.0: 안내를 끝내면 판을 지운다", () => assert.ok(ops(T.cmds, "turn_off").length));
+  }
+}
 
 for (const [st, n] of results) console.log((st === "PASS" ? "  ok  " : "  FAIL ") + n);
 const fail = results.filter((r) => r[0] !== "PASS").length;

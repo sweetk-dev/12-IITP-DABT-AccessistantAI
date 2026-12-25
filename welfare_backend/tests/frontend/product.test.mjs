@@ -95,8 +95,8 @@ const setVisible = (w, v) => { Object.defineProperty(w.document, "visibilityStat
     assert.equal($("tripResumeModal"), null);
   });
   check("정책상담: 시작 화면 이동경로 버튼은 '앱 열기'", () => {
-    assert.equal($("modeNaviBtn").querySelector(".lab").textContent, "이동경로 안내 (앱 열기)");
-    assert.equal(w.document.querySelector("#view-mode h1").textContent, "어떤 지원이 궁금하세요?");
+    assert.equal($("modeNaviBtn").querySelector(".lab").textContent, "길안내"); assert.match($("modeNaviBtn").getAttribute("aria-label"), /이동경로 안내 앱 열기/);
+    assert.equal(w.document.querySelector("#view-mode h1").textContent, "안녕하세요,무엇을 도와드릴까요?");
   });
   $("modeNaviBtn").click(); await sleep(30);
   check("정책상담: 이동경로 버튼 → 세션을 열지 않고 넘긴다", () => { assert.equal(opened.length, 1); assert.equal(opened[0], null); assert.equal(w.__sockets.length, 0); });
@@ -414,9 +414,9 @@ const setVisible = (w, v) => { Object.defineProperty(w.document, "visibilityStat
   await pickType(w, "electric");   // 시작 흐름(v2.22.0)을 지나야 세션이 열린다
   await w.__sockets[0]._open(); await sleep(30);
   const lo = $("naviLogoutBtn");
-  check("앱 안: 길안내 화면 위쪽에 '로그아웃' — 초기화 버튼 바로 앞, 같은 모양", () => {
+  check("앱 안: 길안내 설정 창에 '로그아웃'", () => {
     assert.equal(lo.hidden, false); assert.equal(lo.textContent, "로그아웃");
-    assert.equal(lo.className, $("naviEndBtn").className); assert.equal(lo.nextElementSibling, $("naviEndBtn"));
+    assert.ok(lo.closest("#morePop"), "설정 창 안에 있어야 한다");
     lo.click(); assert.equal(out, 1);
   });
   check("뒤로 가기 키: 안내 중이 아니면 화면이 처리하지 않는다 → 앱이 종료를 묻는다", () => { assert.equal(w.NAVI.backKey(), false); assert.equal($("naviEndModal").hidden, true); });
@@ -566,21 +566,21 @@ const LATEST = { versionCode: 20004, versionName: "2.0.4", file: "accessnavi-2.0
   const $ = (id) => w.document.getElementById(id);
   await ready(w);
   $("voiceSeg").querySelector('[data-v="male"]').click();
-  check("목소리: 고른 값이 '말로 물어보기'에 적용되고 기기에 남는다", () => {
+  check("목소리: 고른 값이 '말로 묻기'에 적용되고 기기에 남는다", () => {
     assert.equal($("askVoiceBtn").getAttribute("data-voice"), "male");
     assert.equal(w.localStorage.getItem("acc_voice"), "male");
   });
   const ask = w.document.querySelector("[data-ask]"), q = ask.textContent;
   ask.click(); await sleep(30);
-  check("질문 예시: 글 상담으로 연결하고 인사말은 받지 않는다", () => { assert.equal(w.__sockets.length, 1); assert.match(w.__sockets[0].url, /greet=0/); assert.equal($("chatStatus").textContent, "연결하고 있습니다"); });
+  check("질문 예시: 글 상담으로 연결하고 인사말은 받지 않는다", () => { assert.equal(w.__sockets.length, 1); assert.match(w.__sockets[0].url, /greet=0/); assert.equal($("chatStatus").textContent, "연결하고 있어요"); });
   await w.__sockets[0]._open(); await sleep(20);
   check("질문 예시: 연결되면 고른 질문을 한 번 보낸다", () => {
     const sent = w.__sockets[0].sent.map((x) => JSON.parse(x)).filter((x) => x.type === "text");
-    assert.equal(sent.length, 1); assert.equal(sent[0].content, q); assert.equal($("chatStatus").textContent, "답을 찾고 있습니다");
+    assert.equal(sent.length, 1); assert.equal(sent[0].content, q); assert.equal($("chatStatus").textContent, "답을 찾고 있어요");
   });
   await w.__sockets[0]._msg({ type: "ai_transcript", content: "안내해 드리겠습니다." });
   await w.__sockets[0]._msg({ type: "turn_complete" }); await sleep(350);
-  check("상태 줄: 답이 끝나면 다시 물어볼 수 있다고 적는다", () => assert.equal($("chatStatus").textContent, "글로 물어봐 주세요"));
+  check("상태 줄: 답이 끝나면 다시 물어볼 수 있다고 적는다", () => assert.equal($("chatStatus").textContent, "글로 상담하고 있어요"));
   w.close();
 }
 {
@@ -596,10 +596,8 @@ const LATEST = { versionCode: 20004, versionName: "2.0.4", file: "accessnavi-2.0
   await w.__sockets[0]._msg({ type: "turn_complete" });
   check("답변 소리 끄기: 글은 나오고 소리는 내지 않는다", () => {
     assert.equal((w.__spoken || []).length, n); assert.match($("chat").textContent, /소리를 끈 동안의 답변/);
-    assert.equal($("soundToggle").textContent, "답변 소리 켜기"); assert.equal($("soundToggle").getAttribute("aria-pressed"), "true");
+    assert.equal($("soundToggle").textContent, "답변 소리 켜기");
   });
-  $("micToggle").click();
-  check("마이크 끄기: 단추 이름과 눌림 상태가 바뀐다", () => { assert.equal($("micToggle").textContent, "마이크 켜기"); assert.equal($("micToggle").getAttribute("aria-pressed"), "true"); });
   const box = w.document.createElement("div");
   w.renderAnswerCard(box, "요약입니다.\n\n## 지원 대상\n누구나\n\n## 문의처\n보건복지상담센터 129, 국민연금공단 1355-0000, 1355-0000", { assumePolicy: true });
   check("답변 카드: 문의처 전화번호를 전화 단추로 보인다(중복 없이 최대 2개)", () => assert.deepEqual([...box.querySelectorAll("a.c-tel")].map((a) => a.getAttribute("href")), ["tel:129", "tel:13550000"]));

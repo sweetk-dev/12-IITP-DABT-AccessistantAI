@@ -8,7 +8,8 @@ const SHELL = ["/static/accessistant.html", "/static/manifest.webmanifest", "/st
   "/static/icons/icon-192.png", "/static/icons/icon-512.png",
   "/static/icons/icon-maskable-192.png", "/static/icons/icon-maskable-512.png",
   "/static/icons/apple-touch-icon-180.png", "/static/walk-pair.webp", "/static/walk-ride.webp",
-  "/static/fonts/pretendard.css", "/static/fonts/pretendard-core.woff2"].map((p) => BASE + p);
+  "/static/fonts/pretendard.css", "/static/fonts/pretendard-core.woff2",
+  "/static/fonts/blackhansans-core.woff2"].map((p) => BASE + p);
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
