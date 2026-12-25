@@ -151,6 +151,8 @@ object NativeMap {
  *   · label{id}                 누를 수 있는 표시(관광지 이름 태그)를 눌렀다
  *   · dragstart                 사용자가 지도를 끌거나 돌렸다(현재 위치 따라가기 해제)
  *   · camera{lat,lng,level}     카메라 이동이 끝났다(화면이 중심·확대 단계를 알고 있게)
+ *   · unfold                    접힌 큰 화살표 판을 눌렀다(앱 2.3.0)
+ *   · mylocation                안내 중 '내 위치로' 버튼을 눌렀다(앱 2.3.0)
  *
  * 확대 단계: 웹 지도는 level(1=가장 가까움, 숫자가 클수록 넓게), 앱 지도는 zoom(숫자가 클수록 가까움).
  *   zoom = ZOOM_BASE - level 로 바꾼다(웹 level 3 ≈ 앱 zoom 17, 골목 수준).
@@ -181,6 +183,7 @@ class NativeMapController(
         /** 경로 밖일 때 직전 위치에서 이만큼(m) 이상 움직여야 GPS 이동 방향을 믿는다. */
         private const val MIN_MOVE_M = 4.0
         private const val PREF_HEADING = "map_heading_up"
+        private val INK = Color.parseColor("#050507")
     }
 
     private val density = activity.resources.displayMetrics.density
@@ -198,19 +201,26 @@ class NativeMapController(
         override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
             when (ev.actionMasked) {
                 android.view.MotionEvent.ACTION_DOWN -> { downX = ev.x; downY = ev.y; dragged = false }
-                android.view.MotionEvent.ACTION_MOVE -> if (!dragged && !onHeadBtn(downX, downY) &&
+                android.view.MotionEvent.ACTION_MOVE -> if (!dragged && !onButton(downX, downY) &&
                     (abs(ev.x - downX) > slop || abs(ev.y - downY) > slop || ev.pointerCount > 1)) {
                     dragged = true
-                    emit("dragstart", JSONObject())
+                    onUserDrag()
                 }
             }
             return super.dispatchTouchEvent(ev)
         }
     }.apply { visibility = View.GONE }
 
-    /** 누른 곳이 '진행 방향' 버튼 위인가 — 버튼을 누르다 손이 조금 밀려도 따라가기를 풀지 않게. */
-    private fun onHeadBtn(x: Float, y: Float): Boolean =
-        x >= headBtn.left && x <= headBtn.right && y >= headBtn.top && y <= headBtn.bottom
+    /** 누른 곳이 지도 위 버튼(진행 방향·내 위치로·접힌 판) 위인가 — 버튼을 누르다 손이 조금 밀려도 따라가기를 풀지 않게. */
+    private fun onButton(x: Float, y: Float): Boolean = listOf(headBtn, meBtn, turnPanel).any { v ->
+        v.visibility == View.VISIBLE && (v !== turnPanel || turnPanel.folded) && x >= v.left && x <= v.right && y >= v.top && y <= v.bottom
+    }
+
+    /** 사람이 지도를 끌었다 — 화면에 알리고, 안내 중이면 '내 위치로' 버튼을 보인다. */
+    private fun onUserDrag() {
+        emit("dragstart", JSONObject())
+        activity.runOnUiThread { if (turnPanel.visibility == View.VISIBLE) meBtn.visibility = View.VISIBLE }
+    }
     private var mapView: MapView? = null
     private var kmap: KakaoMap? = null
     private var failed = false
@@ -241,32 +251,65 @@ class NativeMapController(
     private val headBtn = TextView(activity)
     /** 전체 경로 진행 바 (앱 2.2.0) — 지도 위 오른쪽. 화면이 progress 명령을 보낼 때만 보인다. */
     private val progressBar = RouteBarView(activity).apply { visibility = View.GONE }
+    /** 큰 화살표 판 (앱 2.3.0) — 지도 위쪽. 화면이 turn 명령을 보낼 때만 보인다. */
+    private val turnPanel = TurnPanelView(activity).apply { visibility = View.GONE }
+    /** 안내 중 지도를 끌었을 때만 보이는 '내 위치로' (앱 2.3.0) */
+    private val meBtn = TextView(activity)
 
     init {
         stage.addView(box, FrameLayout.LayoutParams(0, 0))
         val bp = FrameLayout.LayoutParams(dp(36f), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.TOP or Gravity.END)
         bp.setMargins(0, dp(64f), dp(6f), dp(14f))
         box.addView(progressBar, bp)
-        headBtn.apply {
-            textSize = 15f
-            setTypeface(typeface, Typeface.BOLD)
-            gravity = Gravity.CENTER
-            minHeight = dp(44f)
-            setPadding(dp(12f), 0, dp(12f), 0)
-            setTextColor(Color.parseColor("#1D4ED8"))
-            background = GradientDrawable().apply {
-                setColor(Color.WHITE); cornerRadius = dp(12f).toFloat()
-                setStroke(dp(1.5f), Color.parseColor("#1D4ED8"))
-            }
-            elevation = dp(3f).toFloat()
-            setOnClickListener { setHeadingUp(!headingUp) }
-        }
-        val lp = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-            Gravity.TOP or Gravity.END)
-        lp.setMargins(0, dp(10f), dp(10f), 0)
-        box.addView(headBtn, lp)
+        mapButton(headBtn, "") { setHeadingUp(!headingUp) }
+        mapButton(meBtn, "내 위치로") { meBtn.visibility = View.GONE; emit("mylocation", JSONObject()) }
+        meBtn.visibility = View.GONE
+        box.addView(headBtn, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        box.addView(meBtn, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        turnPanel.setOnClickListener { if (turnPanel.folded) emit("unfold", JSONObject()) }
+        turnPanel.isClickable = false
+        turnPanel.addOnLayoutChangeListener { _, _, t, _, b, _, ot, _, ob -> if (b - t != ob - ot) box.post { placeOverlays() } }
+        box.addView(turnPanel, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP))
         updateHeadBtn()
+        placeOverlays()
     }
+
+    /** 지도 위 버튼 모양 — 화면(웹)의 버튼과 같은 흰 바탕·검은 테두리 */
+    private fun mapButton(b: TextView, label: String, onClick: () -> Unit) = b.apply {
+        text = label
+        textSize = 15f
+        setTypeface(typeface, Typeface.BOLD)
+        gravity = Gravity.CENTER
+        minHeight = dp(48f)
+        setPadding(dp(14f), 0, dp(14f), 0)
+        setTextColor(INK)
+        background = GradientDrawable().apply { setColor(Color.WHITE); cornerRadius = dp(14f).toFloat(); setStroke(dp(3f), INK) }
+        setOnClickListener { onClick() }
+    }
+
+    /**
+     * 지도 위에 얹은 것들의 자리. 안내 중에는 큰 화살표 판이 위쪽을 쓰므로 진행 바는 판 아래부터,
+     * 버튼은 아래쪽(진행 바 왼쪽)에 놓는다. 안내 중이 아니면 종전 자리(오른쪽 위).
+     */
+    private fun placeOverlays() {
+        val guiding = turnPanel.visibility == View.VISIBLE
+        val wide = box.width > dp(700f)      // 태블릿·가로 화면에서는 판이 지도를 다 덮지 않게 폭을 줄인다
+        (turnPanel.layoutParams as FrameLayout.LayoutParams).let {
+            it.width = if (wide) dp(440f) else ViewGroup.LayoutParams.MATCH_PARENT
+            it.setMargins(dp(12f), dp(12f), dp(12f), 0); turnPanel.layoutParams = it
+        }
+        (progressBar.layoutParams as FrameLayout.LayoutParams).let {
+            it.setMargins(0, if (guiding && !wide) turnPanel.height + dp(24f) else dp(if (guiding) 14f else 64f), dp(6f), dp(14f)); progressBar.layoutParams = it
+        }
+        (headBtn.layoutParams as FrameLayout.LayoutParams).let {
+            it.gravity = (if (guiding) Gravity.BOTTOM else Gravity.TOP) or Gravity.END
+            if (guiding) it.setMargins(0, 0, dp(50f), dp(14f)) else it.setMargins(0, dp(10f), dp(10f), 0)
+            headBtn.layoutParams = it
+        }
+        (meBtn.layoutParams as FrameLayout.LayoutParams).let { it.gravity = Gravity.BOTTOM or Gravity.START; it.setMargins(dp(12f), 0, 0, dp(14f)); meBtn.layoutParams = it }
+    }
+
+    private fun hideTurn() { turnPanel.visibility = View.GONE; meBtn.visibility = View.GONE; placeOverlays() }
 
     // ───────────────────────── 지도 칸 위치 ─────────────────────────
 
@@ -278,6 +321,7 @@ class NativeMapController(
         if (lp.leftMargin != x || lp.topMargin != y || lp.width != w || lp.height != h) {
             lp.leftMargin = x; lp.topMargin = y; lp.width = w; lp.height = h
             box.layoutParams = lp
+            box.post { placeOverlays() }
         }
         box.visibility = View.VISIBLE
         box.bringToFront()
@@ -362,7 +406,7 @@ class NativeMapController(
             // 사람이 끌거나 돌린 경우만 — 앱이 옮긴 카메라(Unknown)·두 번 눌러 확대는 따라가기를 풀지 않는다
             if (g != GestureType.Unknown) zoomTarget = -1   // 사람이 지도를 만지면(집어 확대 포함) 목표 단계는 버린다 (앱 2.2.1)
             if (g == GestureType.Pan || g == GestureType.Rotate || g == GestureType.RotateZoom ||
-                g == GestureType.LongTapAndDrag) emit("dragstart", JSONObject())
+                g == GestureType.LongTapAndDrag) onUserDrag()
         }
         map.setOnCameraMoveEndListener { _, pos, _ ->
             if (BuildConfig.DEBUG) Log.d(TAG, "CAMERA_END rot=${pos.rotationAngle} zoom=${pos.zoomLevel} tilt=${pos.tiltAngle}")
@@ -389,6 +433,13 @@ class NativeMapController(
             when (c.optString("op")) {   // 진행 바는 지도 엔진과 무관 — 준비 전에도 바로 (앱 2.2.0)
                 "progress" -> { progressBar.update(c); progressBar.visibility = View.VISIBLE; progressBar.bringToFront(); continue }
                 "progress_off" -> { progressBar.visibility = View.GONE; continue }
+                "turn" -> {              // 큰 화살표 판도 지도 엔진과 무관 (앱 2.3.0)
+                    val first = turnPanel.visibility != View.VISIBLE
+                    turnPanel.update(c); turnPanel.visibility = View.VISIBLE; turnPanel.bringToFront()
+                    if (first) placeOverlays()
+                    continue
+                }
+                "turn_off" -> { hideTurn(); continue }
             }
             if (c.optString("op") == "init") {
                 // 화면을 새로 열었다 — 쌓인 것과 그려진 것을 모두 비우고 처음부터
@@ -435,6 +486,7 @@ class NativeMapController(
 
     private fun clearAll() {
         progressBar.visibility = View.GONE
+        hideTurn()
         labels.values.forEach { try { it.remove() } catch (e: Exception) { sdkFail("label remove", e) } }
         labels.clear(); labelIds.clear(); clickable.clear(); roles.clear()
         lines.values.forEach { try { it.remove() } catch (e: Exception) { sdkFail("line remove", e) } }
@@ -460,7 +512,7 @@ class NativeMapController(
         remove(id)
         val kind = c.optString("kind", "dot")
         val text = c.optString("text", "")
-        val color = c.optString("color", "#2563EB")
+        val color = c.optString("color", "#1F2FE8")
         val key = "$kind|$text|$color"
         if (bitmapCache.size > 300) bitmapCache.clear()      // 관광지 이름마다 그림이 생긴다 — 무한히 쌓이지 않게
         val bmp = bitmapCache.getOrPut(key) { drawBitmap(kind, text, color) }
@@ -483,12 +535,11 @@ class NativeMapController(
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
         return when (kind) {
             "me", "sim" -> {
-                // 현재 위치(모의 주행은 주황) — 흰 테두리 원 + 진행 방향 화살촉(위쪽이 진행 방향)
+                // 현재 위치 — 노란 원에 검은 테두리, 진행 방향 화살촉(위쪽이 진행 방향)
                 val s = dp(30f); val b = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888); val cv = Canvas(b)
-                val fill = if (kind == "sim") Color.parseColor("#F97316") else Color.parseColor("#2563EB")
-                p.color = Color.WHITE; cv.drawCircle(s / 2f, s / 2f, s / 2f - dp(1f), p)
-                p.color = fill; cv.drawCircle(s / 2f, s / 2f, s / 2f - dp(4f), p)
-                p.color = Color.WHITE
+                p.color = INK; cv.drawCircle(s / 2f, s / 2f, s / 2f - dp(1f), p)
+                p.color = Color.parseColor("#FFC400"); cv.drawCircle(s / 2f, s / 2f, s / 2f - dp(4f), p)
+                p.color = INK
                 val path = Path().apply {
                     moveTo(s / 2f, dp(7f).toFloat()); lineTo(s - dp(9f).toFloat(), s - dp(9f).toFloat())
                     lineTo(s / 2f, s - dp(12f).toFloat()); lineTo(dp(9f).toFloat(), s - dp(9f).toFloat()); close()
@@ -526,9 +577,9 @@ class NativeMapController(
                     Canvas(faded).drawBitmap(b, 0f, 0f, fp); faded } else b
             }
             else -> {
-                // 관광지 이름 태그 — 둥근 알약 모양, 묶음 태그(tag-multi)는 파란 바탕
+                // 관광지 이름 태그 — 모서리가 조금 둥근 네모, 묶음 태그(tag-multi)는 파란 바탕
                 val multi = kind == "tag-multi"
-                val primary = Color.parseColor("#1D4ED8")
+                val primary = Color.parseColor("#1F2FE8")
                 p.textSize = dp(13f).toFloat(); p.typeface = Typeface.DEFAULT_BOLD
                 var t = text.ifBlank { "이름 없음" }
                 val maxW = dp(150f)
@@ -537,9 +588,9 @@ class NativeMapController(
                 val b = Bitmap.createBitmap(w + dp(4f), h + dp(4f), Bitmap.Config.ARGB_8888); val cv = Canvas(b)
                 val rect = RectF(dp(2f).toFloat(), dp(2f).toFloat(), w + dp(2f).toFloat(), h + dp(2f).toFloat())
                 val bg = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = if (multi) primary else Color.WHITE }
-                cv.drawRoundRect(rect, h / 2f, h / 2f, bg)
+                cv.drawRoundRect(rect, dp(4f).toFloat(), dp(4f).toFloat(), bg)
                 val st = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = dp(1.5f).toFloat(); this.color = primary }
-                cv.drawRoundRect(rect, h / 2f, h / 2f, st)
+                cv.drawRoundRect(rect, dp(4f).toFloat(), dp(4f).toFloat(), st)
                 p.color = if (multi) Color.WHITE else primary
                 val fm = p.fontMetrics
                 cv.drawText(t, rect.left + dp(10f), rect.centerY() - (fm.ascent + fm.descent) / 2, p); b
@@ -547,7 +598,7 @@ class NativeMapController(
         }
     }
 
-    private fun safeColor(s: String) = try { Color.parseColor(s) } catch (_: IllegalArgumentException) { Color.parseColor("#2563EB") }
+    private fun safeColor(s: String) = try { Color.parseColor(s) } catch (_: IllegalArgumentException) { Color.parseColor("#1F2FE8") }
 
     // ───────────────────────── 경로선 ─────────────────────────
 
@@ -561,7 +612,7 @@ class NativeMapController(
             pts.add(LatLng.from(p.optDouble(0), p.optDouble(1)))
         }
         if (pts.size < 2) return
-        val base = safeColor(c.optString("color", "#2563EB"))
+        val base = safeColor(c.optString("color", "#1F2FE8"))
         val alpha = (c.optDouble("opacity", 0.9).coerceIn(0.1, 1.0) * 255).roundToInt()
         val color = Color.argb(alpha, Color.red(base), Color.green(base), Color.blue(base))
         val width = dp(c.optDouble("width", 6.0).toFloat())
@@ -613,6 +664,7 @@ class NativeMapController(
      * 방향이 15° 이상 바뀔 때만 부드럽게 돌린다. '북쪽 위' 모드에서는 돌리지 않고 가운데만 맞춘다.
      */
     private fun follow(map: KakaoMap, pos: LatLng) {
+        meBtn.visibility = View.GONE      // 다시 따라가기 시작했다
         val prev = lastFollow
         val routeDeg = routeBearing(pos)
         val moveDeg = if (prev != null && distM(prev, pos) >= MIN_MOVE_M) bearing(prev, pos) else null
@@ -628,13 +680,31 @@ class NativeMapController(
         val target = if (headingUp) (appliedDeg ?: 0.0) else 0.0
         val cam = map.cameraPosition
         if (cam == null) { map.moveCamera(CameraUpdateFactory.newCenterPosition(pos), CameraAnimation.from(400)); return }
-        val b = CameraPosition.Builder(cam).setPosition(pos).setRotationAngle(camRad(target))
+        val center = belowPanel(pos, target, pendingZoom() ?: cam.zoomLevel)
+        val b = CameraPosition.Builder(cam).setPosition(center).setRotationAngle(camRad(target))
         pendingZoom()?.let { b.setZoomLevel(it) }   // 확대 동작 중이면 목표 단계로 (앱 2.2.1)
         val next = CameraPosition.from(b)
         map.moveCamera(CameraUpdateFactory.newCameraPosition(next), CameraAnimation.from(500))
         rotateArrows(camRad(target))
         if (BuildConfig.DEBUG) Log.d(TAG, "FOLLOW pos=${pos.latitude},${pos.longitude} routeDeg=${routeBearing(pos)} deg=$deg applied=$appliedDeg " +
             "target=$target camRotBefore=${cam.rotationAngle} sent=${next.rotationAngle} headingUp=$headingUp")
+    }
+
+    /**
+     * 큰 화살표 판에 가리지 않게 내 위치를 화면 아래쪽에 두는 지도 중심 (앱 2.3.0).
+     * 지도 중심을 화면 위쪽(진행 방향) 앞으로 옮긴다. 축척은 확대 단계 17 에서 1dp 가 약 1m 인 어림값이라
+     * 옮기는 거리를 필요한 만큼의 0.7 배로 줄여, 축척이 조금 달라도 내 위치가 화면 밖으로 나가지 않게 한다.
+     */
+    private fun belowPanel(pos: LatLng, upDeg: Double, zoom: Int): LatLng {
+        if (turnPanel.visibility != View.VISIBLE || box.width > dp(700f) || box.height <= 0) return pos
+        val top = turnPanel.bottom.toDouble(); val h = box.height.toDouble()
+        if (top >= h - dp(40f)) return pos
+        val shiftDp = (top + (h - top) * 0.58 - h / 2) / density
+        if (shiftDp <= 0) return pos
+        val m = shiftDp * 0.7 * Math.pow(2.0, (17 - zoom).toDouble())
+        val rad = Math.toRadians(upDeg)
+        return LatLng.from(pos.latitude + m * cos(rad) / 110540.0,
+            pos.longitude + m * sin(rad) / (111320.0 * cos(Math.toRadians(pos.latitude))))
     }
 
     /** 현재 위치에서 가장 가까운 경로 구간의 방위(도). 경로에서 ON_ROUTE_M 보다 멀면 null. */
@@ -685,6 +755,7 @@ class NativeMapController(
     fun resetForNewPage() {
         pending.clear()
         progressBar.visibility = View.GONE
+        hideTurn()
         if (kmap != null) clearAll() else forget()
         box.visibility = View.GONE
     }
