@@ -28,6 +28,28 @@ var APP_BASE=(function(p){
 })(location.pathname);
 function withBase(path){ return APP_BASE+path; }
 window.APP_BASE=APP_BASE;
+/* 공개 주소에서 상담이 열리지 못했을 때의 안내 화면 — why: full(정원이 참), line(같은 회선 제한), 그 밖은 연결 문제 */
+function showFullPage(why, ask){
+  var navi=PRODUCT==="navi", name=navi?"길\u00a0찾기는":"상담은";
+  var t={
+    full:["현재 이용 인원 "+OPEN_LIMIT+"명이 모두 찼습니다","잠시 후 다시 시도해 주세요. "+name+" 베타 테스트 중이라 동시에 "+OPEN_LIMIT+"명까지 이용할 수 있습니다."],
+    line:["같은 인터넷에서 이미 2명이 이용하고 있습니다","베타 테스트 동안 같은 와이파이나 회선에서는 동시에 2명까지 이용할 수 있습니다. 열어 둔 다른 창을 닫거나 다른 인터넷으로 다시 시도해 주세요."]
+  }[why]||["연결하지 못했습니다","인터넷 연결을 확인하고 다시 시도해 주세요. 계속 안 되면 잠시 후 이용해 주세요."];
+  document.getElementById("fullTitle").textContent=t[0];
+  document.getElementById("fullText").textContent=t[1];
+  var src=document.querySelector("#view-splash .mark img"); if(src) document.getElementById("fullLogo").src=src.src;
+  document.getElementById("fullTel").hidden=navi;
+  document.getElementById("fullRetry").onclick=function(){ if(ask) location.hash="ask="+encodeURIComponent(ask); location.reload(); };
+  show("view-full");
+  document.getElementById("fullTitle").focus();
+}
+/* 로그인 없이 여는 공개 주소(…/open/policy, …/open/navi) — 베타 테스트 동안 이용 인원과 저장 안내를 시작 화면에 보인다 */
+var OPEN_ACCESS=/\/open$/.test(APP_BASE);
+var OPEN_LIMIT=10;
+function openNotice(navi){
+  return navi ? "현재 베타 테스트 중입니다. 길 찾기는 동시에 "+OPEN_LIMIT+"명까지 이용할 수 있습니다."
+              : "현재 베타 테스트 중입니다. 상담은 동시에 "+OPEN_LIMIT+"명까지 이용할 수 있습니다. 주고받은 내용은 서비스 개선을 위해 저장될 수 있습니다.";
+}
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5">
 <title>AccessistantAI · 장애인 복지 정책 AI 상담</title>
@@ -290,6 +312,15 @@ html.nmap .st-close{position:relative;top:auto;right:auto;grid-column:4;grid-row
 .ut-btn .ut-sub{font-size:.8rem;color:var(--c-text-muted);}
 .ut-btn[aria-pressed="true"]{border-color:var(--c-primary);background:var(--c-primary-soft);}
 .ut-btn.ut-last{grid-column:1/-1;}
+.full-page{flex:1;overflow-y:auto;display:flex;flex-direction:column;justify-content:center;width:100%;max-width:480px;margin:0 auto;padding:32px 22px;text-align:center;}
+.full-page .mark img{width:88px;height:88px;border-radius:22px;}
+.full-page h1{text-wrap:balance;font-family:var(--font-head);font-size:1.7rem;line-height:1.3;color:var(--c-secondary);margin:20px 0 12px;word-break:keep-all;outline:none;}
+.full-page p{text-wrap:balance;margin:0;font-size:1.08rem;line-height:1.65;color:var(--c-text);word-break:keep-all;}
+.full-acts{display:flex;flex-direction:column;gap:12px;margin-top:32px;}
+.full-acts .intro-btn{flex:none;display:flex;align-items:center;justify-content:center;text-decoration:none;}
+.full-tel{min-height:48px;display:flex;align-items:center;justify-content:center;color:var(--c-text);font-weight:700;text-underline-offset:4px;}
+.full-tel[hidden]{display:none;}
+.open-note{font-size:.95rem;font-weight:600;color:var(--c-text);background:var(--c-warning-soft);border-radius:var(--r-md);padding:12px 14px;margin:0 0 14px;line-height:1.5;text-align:left;word-break:keep-all;}
 .intro-note{font-size:.86rem;color:#7C3A02;background:var(--c-warning-soft);border-radius:var(--r-md);padding:10px 12px;margin:12px 0 0;line-height:1.45;}
 .intro-link{background:none;border:0;color:var(--c-primary);text-decoration:underline;font-size:.95rem;margin:12px auto 0;cursor:pointer;font-family:var(--font-body);min-height:var(--tap-min);}
 /* 경로 표시 직후(안내 전)에는 신고·긴급·편의·기준 배지를 잠시 숨기고 안내시작·취소만 — 경로 추천이 없는 유형은 기준 배지 없음 */
@@ -667,6 +698,8 @@ html[data-product="policy"] #modes .lab,#view-mic .lab{flex:none;font-size:inher
 html[data-product="policy"] #modes .mode>span[aria-hidden]{display:none;}
 html[data-product="policy"] #modes .mode-voice,#view-mic .mode-voice,.op-main{flex:2 1 0;flex-direction:row;gap:10px;background:var(--yel);color:#050507;font-size:min(1.17rem,23px);font-weight:800;letter-spacing:-.04em;}
 .op-main{background:#fff;}
+#voicebar .op-main{flex-grow:3;gap:6px;white-space:nowrap;}
+@media (max-width:340px){#voicebar .op-main{flex-direction:column;gap:4px;}}
 .op-main[data-act="stop"],.op-main[data-act="on"],.op-main[data-act="stay"],.op-main[data-act="retry"],#doneBar .op-main{background:var(--yel);}
 .op-main[data-act="wait"]{background:#2A303B;color:#C3CAD5;cursor:default;}
 .op-main[data-act="wait"]::before{display:none;}
@@ -857,6 +890,17 @@ html[data-product="policy"] #modes .mode-voice,#view-mic .mode-voice,.op-main{fl
 .intro ol li::before{content:counter(n);position:absolute;left:4px;font-weight:800;color:var(--c-primary);}
 .intro .tip{background:none;padding:6px 0 0;border-radius:0;font-size:1rem;line-height:1.65;}
 .intro .tip b{color:var(--c-text);}
+.full-page{text-align:left;padding:32px var(--side,20px);background:#fff;max-width:none;}
+.full-page>*{width:100%;max-width:480px;margin-left:auto;margin-right:auto;}
+.full-page h1{font-size:min(2.3rem,11vw);font-weight:800;line-height:1.2;letter-spacing:-.02em;color:inherit;text-wrap:wrap;}
+.full-page .mark{width:100%;height:auto;box-shadow:none;background:none;justify-content:flex-start;display:flex;}
+.full-page .mark img{width:52px;height:52px;border-radius:0;}
+.full-page p{text-wrap:pretty;}
+.full-tel{color:var(--c-text);}
+#fullTitle:focus,#fullTitle:focus-visible{outline:none!important;box-shadow:none;}
+.open-note{background:none;border-radius:0;padding:0;color:var(--c-text);font-weight:600;letter-spacing:-.02em;}
+#view-mode .open-note{color:#050507;}
+#view-mode .open-note{margin:14px 20px 0;}
 .intro-dots i{background:#C9CED6;}.intro-dots i.on{background:#050507;}
 .ut-grid{gap:0;grid-template-columns:1fr;align-content:start;flex:none;border-top:var(--line);}
 .ut-btn,.ut-btn.ut-last{display:grid;grid-template-columns:52px 1fr;grid-column:auto;column-gap:16px;align-items:center;justify-items:start;text-align:left;min-height:84px;padding:10px 4px;border:0;border-bottom:1px solid var(--c-border);border-radius:0;gap:0 16px;}
@@ -1249,8 +1293,8 @@ html.nmap #view-navi.driving.oldmap .locbtn{display:flex;right:auto;bottom:auto;
 <body>
 <div class="app">
 <section class="view" id="view-splash"><div class="splash" aria-label="시작 화면"><div class="mark"><img src="data:image/png;base64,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" alt="AccessistantAI 로고"></div><h1>장애인 AI 비서</h1><div class="en">AccessistantAI</div><p>나만의 복지 정책 상담원</p><div class="load" role="status" aria-label="불러오는 중"><i></i><i></i><i></i></div></div></section>
-<section class="view" id="view-intro"><div class="intro" id="introBody" aria-label="이동경로 안내 시작"></div></section><section class="view" id="view-mode"><header class="appbar"><span class="iconbtn logo"><img src="data:image/png;base64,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" alt=""></span><span class="nm-plain">AI 상담</span><div class="fontctl" role="group" aria-label="글자 크기 조절"><button type="button" onclick="setFont(-1)" aria-label="글자 작게">가−</button><span class="dots" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i></span><button type="button" onclick="setFont(1)" aria-label="글자 크게">가+</button></div><button type="button" class="acctbtn" id="acctBtn" hidden aria-label="계정 바꾸기">계정</button><button type="button" class="barbtn" data-set data-ic="tune"><span class="sr-only">글자 크기와 목소리</span></button></header>
-<div class="home"><h1>안녕하세요,<br>무엇을 도와<br>드릴까요?</h1><p class="sub"></p>
+<section class="view" id="view-full"><div class="full-page"><div class="mark mark--sm"><img alt="" id="fullLogo"></div><h1 id="fullTitle" tabindex="-1"></h1><p id="fullText"></p><div class="full-acts"><button type="button" class="intro-btn" id="fullRetry">다시 시도</button><a class="intro-btn outline" id="fullHub" href="/iitp/platform/">허브로 돌아가기</a><a class="full-tel" id="fullTel" href="tel:129">급하면 129 보건복지상담센터로 전화하기</a></div></div></section><section class="view" id="view-intro"><div class="intro" id="introBody" aria-label="이동경로 안내 시작"></div></section><section class="view" id="view-mode"><header class="appbar"><span class="iconbtn logo"><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAKAAAACgCAMAAAC8EZcfAAAAwFBMVEX+/v4haN0gaOAVXNgaYttldoYdZeBZa3xUh9eVteJsl9qux+g4c9TH2e5FfNXZ5fGjrLTs8/epsrq80et6ot3j6/JecIGGq+B2hJF7o+Ho8feFqN3d6PHU4vGapK3GzNGhvuXN0tbm7PGNmKPr7u+yu8LT19vg6O9db4CBjpq5wsvY3eDQ4PBecH6Fkp3X3N5gjtmQst8sY7xIbqt1nuDk8fwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACkjKAPAAAAQHRSTlMA/////////////////f+v/zP///9v/////03/ldH////4Wf86/9eF////ter//7///////2wAAAAAAAAAAAAARc7TMgAADJBJREFUeNrtXId247gODYuoajnujuP0nkwyu6/8/689sZMiKUu2pOTsG549mzKOBeOCwMUlpLOzP+vP+get3Wq/X+1+pGmzSZolBWCrSLJ08rMcl2cFQghjwhdGCBRZ/lPMm15W1hEIITBXZWT59+oHmLdfAmodALZ91YIYgc3su+1LARLmsKW/ChOL7wV6klTeY0YxiKH8H5QuhQRlL9/pPgy196wFqKXs3xD4NidmzH0aXsdKgrkT//6ezJcgtS+032p+5P+Klt+R+7h9llku2NLC7Hv855rjN/A7LGT+c60JGFhZeDmufUvk3bkh+6iFo+7lHDUb5hoICLgasfpWlwMNwJqpWhfnZMwANI0KGQhtAyFKRwQYwBYG1vgNHAvkXUEabAoaCCEaCeRLBDsbKMryYgz7VnSHtLTQNnCkfbJp70CoTBPf4xFcOFMR2MJMi0hQF45Q8W6VA2n2beFBy9gRNnKC9VXbIq3jEW0GJ/kYnmIgLkfJMQ2ZGYYomGyjht4mJYFeik9qu4YE8s3QxHDBEQbUAlLzF/0lQryHDxZlUgzbKS+RzG0efBEos80mKxCmLiSeFm9wXsiSoKwNdZBxJnJIniBfGI6BMSWqwF/oiNn+bpCNr8EaMBhSnsuQ2hy1LUKAJbilZj20DBwUY1nmAHASSv2ySwRBvbUTGCeDIgzMPaKNdCJrVmDg560E7IdE2NASzHQCHEU1RX77hqT+ggkCd594iN4VCDD/AVkhdwowWJRIN16nJEEXgl/DqQmCQUnDxFYlYBr6OK59FcYDUZopMAougIam6gXtpQoIv4GkHBJhH2X2h30mumfgitfDHFIkOGCgF2HVPgMZFAbGg+iFExBqOgLbcscxBkpF1Pu4GKibC3QdoeKVIR0FwDRwmHJX4oCBBKyaJBLgrkH0zAkOSVjBq9HS7TVwENpaVf9AkxnGK0OeTcxLT/8YF8TTHbGSXAQJ3sIxkDcFCPePce6SZMJNbLpWgS0D6dFYlub57bLsndJkyHIe0D5s2pGXyLIPleq1ec+5esYR5mkZmHyhMd55m6/QHVDpFwgDRaYF7YIHMkaJDaI6ZD+nELa6dkYUFge1OjM5z/IsSbK075PuldCxdL8p6x4pWkg5+iQnL+jkAEIgHQJhnccE0BThZQsxTKlGl6ynh+wYuVcD/7INNGjDIeaUij6LAayb0Z7PxgTCroGH5bQp5wiM8DC8VSj3SQoFVbVaEVHmDrJ3eugjOjm7S+mzd6qoKiGQ1Cpqu/6HScasF/5FtxZRzLBHF14BohIfsE4WWniB9arsdZc1saE/Xp0ixzKRptv04FVrwncETdrQaFNwb5wrwcBjIPtu2i5F0T3Mj0iNRq83Xv0Le0ln2zivWhPGuXOkPd+vVLhBAQNbqiwZYh9kibTsJHunfqTCkjiHbrL8T9v8fY5VCNLqQ3QU94Ox0YxomtVJBSqoIXtA5F9lqFfJP0M1mUoa2toBF2iltEWqzCxkzJBe5GCrGZGlDjS1m05rUqrzAf6xhIzXD8a1ZgRqA1sDNHs3qCtNTb1inHUWFELSmOZdBsYnM9ed/8iVNd+7jkBopxW4N4wthI1zzq7wmCGof+qB0tSFXG1pN3EgwWZ1VJ0APrU/3nMiU7ewc6l/ARb1r5J/T5J/iqyxVMPAbgjntX276QtjQ1W1xJ+uJ9OXyGYwuttrVy4bqap3wsTXbi4uacu7DxB/aNmj0uJpGNtHCZYouHTrBROuEPC0a/dmFjy7YRj3cqxTIQzcERlvQ5FiEQ0EJTuPDmeE4NvUwviESRVKZIA7K+Gb3lCJmHo38enb3MDb6qf4ycw7p2C8QS68AuFNoJL5ryknmtmh43O8NRudUzCuIhnWJqUD7WaGYMOp+k6FIN1a8ziassNGoI0+btERD4+B0D0ZoTEGwy5cqDpHQ/AhjucWxkcf3WXuqLkUVlKPfBDupjbKQPp3UfRqY3z00V1BYGiAwt55E+CcuF757Gd7/3ccRfEHraKnHt0pkg7sROMinKHGU3U1zMLk4idq4Nx0+7ESg7isZ46ohrC1hT1UWXOXhIVgFK23TLU57ehux9swMXZilpF6u7lUWxgrU0yuk9ohuI4qFz5TjE+jrRXCpFbgRFWpIXwPsJpRVSXWjCuVBekvPz4jauA5hQif1JrI1KbnO+SxKisHFlMRwxZokSJPEAqCD1UICoxlkB9HaVZqAIDY1bje6UzosbDMF7mnPsgQhCoEqQvvqs2jYveY2dZbVLNLfWMDMpUNEAslOblifgqV8FhG3q7Xb5UX42uuzB1/N0diHrNZDYkV0jlQ2hdLuIkb+JkKwYrj7tfUNupD6yCqqjEdG9CplFK0gURm6cl+ytdV/hfS2iELuw1y5hKki1mFfq+c90Rxjt8t5REisJlMjXWombJUVfpBCQHuGAxC5iDCzMl5Vplhv7muQvD32U1l4Je5TejnR7ZOWqQHqaqluWkfVl/4Paa125ZSy18EvGhWrknBdh1t+ZfXD/ssj+1Hfu8qe2/cWGAmgWEDyyRojCSo8pdZHXo9BF+q/fvAKRf7ugiJo4fuTQioqp72rn5HkC4bS4ty8H3NQ7BKYjQXfpgag+diTcmnxA4/8U3oQHvQ5PnZDDnOon4BU+6sQpBWOfbN+s0sM77Ri6RZVfUZAvx6vwjA6NzS2a7MZoWnuu0ryy/chYzT7MqghQ0zXsvaNEQ4UDgW+JZ75cvIvqIiWjG5EiHIo5A7cxf0YUO3UhBrMwAIAluGH/WXE3nJmZE6eMUp5Q2qVCai6WUurrGlrIZl5yXGPowa+r0F8s7Vedk1lp36e8wrrOqGmPgw1dp59dN5zF4yoX9Bac16+8iul/jm11E5a1ZVgW8/oNoC5SXP+U+xvJ4OwokZgkvhtUf6y6n4ROstz5Z55rwzKoMd/a4goWgD2eZCr02ayze5ZiTl5Uyc2CiIrBC8j6LPLyb7J/Jv1tGNuOgkNd/64iKfHWxG2oftzZbZ92FLbfTVMl8xykdDkG10MaHCPlV8/XhCu9kqbO++6IXWVY0VYqWiXLMXSzUSITitijuvM9zCaP7YlaqGEhP4r/Pqj/k2fqWX2a4cuRdNFlZdoVnwkSMkRuufYtahRNc3993bTd9U3bm9rr+2Eb/E+tysk8rhaS0EWfW4QOzDMgufeXDEcbR9uNZvvG9NZKwdQv4d19aa8ffX+O3Zp3TQJgpCJwQT1mQRwLnAPOJNQGS+b/TY4sjFzYGA22OvdRw93NQaVtXbyZKpQvCGt5t8cpM3X49VkMS1d/68az0AYCL8rzh2Xfg13wfPHFjHpVSjt8pV95b8m4lUcne9tRzY6MEQwpT+zM/P5+Z6uvn96P2M0j5sHJvNRLep5V9oPGljdfdeveE5u8D5+bRZNw/t4bYnI4py6eHkKqHfiV6Ozaeokb2kq3IURrhD/69bUSMLznkImr1SFYwIJ3mnU+MyiHAHBcVUFq0QXNlO4DNSdG500tbISXjEo8PZ10KLGqodeZQhSPexPrwXk7e4SJIs+0+WXWSTVqeSZvwcofBY3Zo4HZEh6BUUIZ0q5APCyQFV1bpx7ti7uXQ1gvJPH1QIhooVFP/t22Bz6vB4pkHmEfixVggbsn/naZwGItNNgBK9EFQPB3gw2H7DdQ4cnMzCVLXrfbe7DCMqEyBeLm5owb1vgVTz4VgDVe2uIy+yEoCSP35rJVVVN9Y9CTc9BuGjlPh74bN7ygSjmTXsA4OddhjjVbDMnTYueRe98o7vYL49MJuZo5CGcMq96ffXn1JGCGbKlve1JUEDjz1PWz2/PzBCagVgc80PB/wUEBgi08chPI8+Y9ZQ1f2n5pc7pYw0jPCRZ7qSc2/vvHCFMV52pKrHnopXHdE6jrfzwDFCA8YzP1UNps4jZ0futtu365vA3mksd3lYVfXAPMwNtxlqyNVZmCJ57uMa5pblvAFj39xemKoOdNP3rGjC+LaBqo6DcKOA7rtmMLUP9uCBMGa+fbloQPh+GAOby13adk/B4Z4DtOmAcRNVHex2s6umclerrnlfzUjHM98GjC+DCFsP54BDPumpkdKUNlW1jx2NkSg84A2Fq6ZyZ1Eap3Jreac4G3A1lDuIl8FgkA6EAyN8oNwZwV9nj/D4drPHcmcEV4rcE68xED6AcdbwMgjHecbrxMFYsyljH1+Ey8jQj+aup0LjFNMoJqFYHeEhuTXGYE5FmxdPkP8JBSM80TDH/ic4QOtGhGmJPAuM8vjZSYl9F0eFnT/y1Fn5WI80n6Self/Mx+f/Wf+H639tZJxvojK3dAAAAABJRU5ErkJggg==" alt=""></span><span class="nm-plain">AI 상담</span><div class="fontctl" role="group" aria-label="글자 크기 조절"><button type="button" onclick="setFont(-1)" aria-label="글자 작게">가−</button><span class="dots" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i></span><button type="button" onclick="setFont(1)" aria-label="글자 크게">가+</button></div><button type="button" class="acctbtn" id="acctBtn" hidden aria-label="계정 바꾸기">계정</button><button type="button" class="barbtn" data-set data-ic="tune"><span class="sr-only">글자 크기와 목소리</span></button></header>
+<div class="home"><h1>안녕하세요,<br>무엇을 도와<br>드릴까요?</h1><p class="sub"></p><p class="open-note" id="openNote" hidden></p>
 <ul class="asks" aria-label="이렇게 물어보세요"><li><button type="button" data-ask>장애인연금은 어떻게 신청하나요?</button></li><li><button type="button" data-ask>전기요금 할인도 되나요?</button></li></ul>
 <div class="scene"><img class="agent" data-agent="greet" alt="" width="940" height="1008"><img id="homePic" alt="" width="523" height="574"></div>
 <div class="modes" id="modes"><button type="button" class="mode mode-voice" id="askVoiceBtn" data-go="mic" data-voice="female" data-ic="mic"><span class="lab">말로 묻기</span></button><button type="button" class="mode mode-text" data-go="text" data-ic="keyb"><span class="lab">글로</span></button><button type="button" class="mode mode-text" id="modeNaviBtn" data-go="navi" style="display:none"><span class="av"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--c-primary)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="3 11 22 2 13 21 11 13 3 11"/></svg></span><span class="lab">이동·관광 길안내</span><span aria-hidden="true">›</span></button><a class="mode mode-text" id="appDownloadBtn" href="#" style="display:none"><span class="av"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--c-primary)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg></span><span class="lab">앱 내려받기<small class="appver">안드로이드 설치 파일</small></span><span aria-hidden="true">›</span></a></div>
@@ -1490,8 +1534,7 @@ function chatDayLabel(){var d=new Date();return d.getFullYear()+"\ub144 "+(d.get
       lab.textContent="길안내"; nb.setAttribute("aria-label","길안내, 이동경로 안내 앱 열기"); nb.setAttribute("data-ic","map");
     }
   })();
-  // 다른 화면에서 질문을 들고 온 경우 — 주소 끝의 #ask=질문 은 글 상담으로 바로 묻고, #voice 는 말로 묻는 단추 앞에 세운다.
-  // 마이크와 소리는 사람이 누른 뒤에만 켤 수 있어 저절로 시작하지 않는다.
+  // 다른 화면에서 질문을 들고 온 경우: #ask=질문 은 글 상담으로 바로 묻고, #voice 는 말로 묻는 단추 앞에 세운다.
   var hashAsk="", hashVoice=false;
   if(PRODUCT!=="navi"){
     try{
@@ -1502,6 +1545,7 @@ function chatDayLabel(){var d=new Date();return d.getFullYear()+"\ub144 "+(d.get
   }
   // splash -> mode-select
   setFont(0);
+  if(OPEN_ACCESS){ var on=document.getElementById("openNote"); if(on){ on.textContent=openNotice(PRODUCT==="navi"); on.hidden=false; } }
   show("view-splash");
   setTimeout(function(){ if(document.getElementById("view-splash").classList.contains("active")){ if(PRODUCT==="navi"&&window.__INTRO&&window.__INTRO.need()) window.__INTRO.open(); else { show("view-mode"); if(hashAsk){ window.__firstAsk=hashAsk; window.__skipGreeting=true; window.__sessionMode=""; connect("male",true); } else if(hashVoice) document.getElementById("askVoiceBtn").focus(); } } },hashAsk||hashVoice?300:1500);   // 그 사이 다른 화면으로 넘어갔으면 건드리지 않는다 (v1.59.0)
 })();
@@ -2060,7 +2104,7 @@ function chatDayLabel(){var d=new Date();return d.getFullYear()+"\ub144 "+(d.get
     speak: ["speak", "말씀하시면 멈춥니다"],
     think: ["think", "답을 찾고 있어요"],
     miss: ["listen", "잘 못 들었어요", "다시 말씀해<br>주세요", "말하기 어려우면 아래 ‘글로’를 눌러 적어도 됩니다."],
-    answered: ["listen", "답변이 끝났어요. 이어서 말씀하세요"],
+    answered: ["listen", "이어서 말씀하세요"],
     off: ["listen", "마이크가 꺼져 있어요", "마이크를 켜면<br>다시 들을게요"],
     listen: ["listen", "듣고 있어요", "무엇이<br>궁금하세요?"],
   };
@@ -2462,7 +2506,15 @@ function chatDayLabel(){var d=new Date();return d.getFullYear()+"\ub144 "+(d.get
     ws.onclose = (e) => {
       ws = null;
       // 이용자나 서버가 끝낸 것이 아니면 뒤에서 조용히 다시 붙는다 (v1.59.0)
-      if (!wsNoReconnect && wsRetry < WS_RETRY_MAX) { scheduleWsReconnect(); return; }
+      if (OPEN_ACCESS && !wsEverOpened && !wsNoReconnect && wsRetry === 0) {
+        // 처음부터 열리지 않았다 — 정원이 찼거나(429) 같은 회선 제한(409)이면 다시 붙지 않고 바로 알린다
+        const gen = wsGen;
+        fetch(`${withBase("/ws/live-chat")}${PRODUCT === "navi" ? "?mode=navi" : ""}`, { cache: "no-store" })
+          .then((r) => ({ 429: "full", 409: "line" })[r.status], () => "")
+          .then((why) => { if (gen !== wsGen) return; if (why) finishSession(e, true, why); else scheduleWsReconnect(); });
+        return;
+      }
+      if (!wsNoReconnect && wsRetry < (OPEN_ACCESS && !wsEverOpened ? 2 : WS_RETRY_MAX)) { scheduleWsReconnect(); return; }
       finishSession(e, !wsNoReconnect);
     };
   };
@@ -2481,13 +2533,17 @@ function chatDayLabel(){var d=new Date();return d.getFullYear()+"\ub144 "+(d.get
     connectWs(wsVoice || "female");
   };
   // 세션을 완전히 끝낸다 — 이용자 종료·서버 종료·재연결 실패가 모두 여기로 온다
-  const finishSession = (e, lost) => {
+  const finishSession = (e, lost, why) => {
     if (wsRetryTimer) { clearTimeout(wsRetryTimer); wsRetryTimer = null; }
     wsGen++;
+    const neverOpened = lost && OPEN_ACCESS && !wsEverOpened;   // 공개 주소에서 한 번도 열리지 못했다
     wsReconnecting = false; wsRetry = 0; wsNoReconnect = false; wsSid = null; micForceUntil = 0;
     wsEverOpened = false; wsSkipGreet = false;   // 다음 세션은 다시 '첫 연결'부터
     holds.clear(); syncHold(); holdWentHidden = false; handoffAt = 0; clearTimeout(holdTimer);
-    if (lost || (e && e.code && e.code !== 1000 && !e.wasClean)) {
+    if (neverOpened) {
+      showFullPage(why, window.__firstAsk || "");
+      window.__firstAsk = "";
+    } else if (lost || (e && e.code && e.code !== 1000 && !e.wasClean)) {
       addBubble("err", `연결이 끊어져 다시 이어 붙이지 못했습니다${e && e.reason ? ` (${e.reason})` : ""}. 상담원을 다시 선택하면 이어서 상담할 수 있습니다.`);
     } else {
       addBubble("sys", `상담 종료${e && e.reason ? `: ${e.reason}` : ""}`);
@@ -6909,6 +6965,7 @@ window.NAVI = (function(){
         if(src0) img.src=src0.src; img.alt="로고"; mk.appendChild(img); box.appendChild(mk);
         box.appendChild(el("h1",null,"이동경로 추천"));
         box.appendChild(el("p","intro-sub","휠체어 이용자를 위한 무장애 길안내와 관광지 안내 서비스입니다. 처음 한 번만 간단히 소개해 드릴게요."));
+        if(OPEN_ACCESS) box.appendChild(el("p","open-note",openNotice(true)));
         var pic0=el("div","intro-pic"), pi0=document.createElement("img"); pi0.src=withBase("/static/walk-ride.webp"); pi0.alt=""; pi0.width=960; pi0.height=507; pic0.appendChild(pi0); box.appendChild(pic0);
         box.appendChild(dots(0));
         var a0=el("div","intro-acts"); a0.appendChild(btn("다음",null,function(){ page=1; render(); })); box.appendChild(a0);
@@ -6946,6 +7003,7 @@ window.NAVI = (function(){
       } else {
         box.appendChild(el("h1",null,"이용자 유형 선택"));
         box.appendChild(el("p","intro-sub","해당하는 유형을 눌러 주세요."));
+        if(OPEN_ACCESS && skip) box.appendChild(el("p","open-note",openNotice(true)));
         var last=null; try{ last=localStorage.getItem("acc_user_type"); }catch(e){ _ign(e); }
         var grid=el("div","ut-grid"); grid.id="utGrid"; grid.setAttribute("role","group"); grid.setAttribute("aria-label","이용자 유형 선택");
         USER_TYPES.forEach(function(t, i){
@@ -8666,7 +8724,7 @@ window.NAVI = (function(){
       else if(window.__NAVI_SPEAKING){ txt="안내 중 — 말하면 멈춰요"; cls="tts"; }
       else if(window.__CHAT && window.__CHAT.aiAudioActive && window.__CHAT.aiAudioActive()){ txt="답변 중 — 말하면 끊어요"; cls="tts"; }
       else if(window.__micOn){ txt="듣고 있어요"; cls="on"; }
-      else { txt="텍스트로 질문"; cls=""; }
+      else { txt="글로 질문"; cls=""; }
       if(el.textContent !== txt){ el.textContent = txt; }
       el.classList.toggle("on", cls==="on");
       el.classList.toggle("tts", cls==="tts");
