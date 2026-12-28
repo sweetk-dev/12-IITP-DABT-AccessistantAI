@@ -3709,7 +3709,7 @@ window.NAVI = (function(){
       meMarker=null; drawMe();
       if(originOverride){
         var op=new (KM().LatLng)(originOverride.lat, originOverride.lng);
-        originMarker=new (KM().Circle)({center:op, radius:14, strokeWeight:3,
+        originMarker=new (KM().Circle)({center:op, radius:NMAP.on ? 14 : _dotRadius(), strokeWeight:3,
           strokeColor:"#16A34A", strokeOpacity:0.9, fillColor:"#16A34A", fillOpacity:0.75});
         originMarker.setMap(map);
       }
@@ -4026,7 +4026,7 @@ window.NAVI = (function(){
       onMapPointPick(ll.getLat(), ll.getLng());
     });
     // 줌이 바뀌면 이름 태그 묶음/분리를 다시 계산
-    KM().event.addListener(map, "zoom_changed", function(){ renderSpotTags(); });
+    KM().event.addListener(map, "zoom_changed", function(){ renderSpotTags(); _fitDots(); });
     // 사용자가 지도를 끌면 현재 위치 추적을 푼다 — 안내 중에도 주변을 볼 수 있게 (v1.44.0)
     KM().event.addListener(map, "dragstart", function(){ setFollow(false); });
     // 앱 지도는 터치를 앱이 받는다 — 웹 지도 칸의 '끌면 목록 접기'(pointermove) 대신 여기서 접는다
@@ -4077,7 +4077,7 @@ window.NAVI = (function(){
     if(map){
       var pos = new (KM().LatLng)(lat, lng);
       if(!originMarker){
-        originMarker = new (KM().Circle)({center:pos, radius:14, strokeWeight:3,
+        originMarker = new (KM().Circle)({center:pos, radius:NMAP.on ? 14 : _dotRadius(), strokeWeight:3,
           strokeColor:"#16A34A", strokeOpacity:0.9, fillColor:"#16A34A", fillOpacity:0.75});
         originMarker.setMap(map);
       } else { originMarker.setPosition(pos); }
@@ -5141,11 +5141,17 @@ window.NAVI = (function(){
       scheduleResume(_askWait ? ANSWER_WAIT_MS : 1500);
     }
   }
+  // 웹 지도의 원은 반지름이 미터라 크게 확대하면 길을 가린다 — 확대 단계에 맞춰 줄인다 (v2.38.1)
+  function _dotRadius(){ return NMAP.on ? 12 : ({1:4, 2:6, 3:9}[_mapLevel()] || 12); }
+  function _fitDots(){
+    if(NMAP.on) return;
+    [meMarker, simMarker, originMarker].forEach(function(m){ if(m && typeof m.setRadius === "function") m.setRadius(_dotRadius()); });
+  }
   function drawMe(){
     if(!map || !here) return;
     var pos = new (KM().LatLng)(here.lat, here.lng);
     if(!meMarker){
-      meMarker = new (KM().Circle)({center:pos, radius:12, strokeWeight:4, strokeColor:"#050507",
+      meMarker = new (KM().Circle)({center:pos, radius:_dotRadius(), strokeWeight:4, strokeColor:"#050507",
         strokeOpacity:1, fillColor:"#FFC400", fillOpacity:1, nmRole:"me"});
       meMarker.setMap(map);
     } else { meMarker.setPosition(pos); }
@@ -7956,7 +7962,7 @@ window.NAVI = (function(){
     if(!map || !simPos) return;
     var pos=new (KM().LatLng)(simPos.lat, simPos.lng);
     if(!simMarker){
-      simMarker=new (KM().Circle)({center:pos, radius:12, strokeWeight:4, strokeColor:"#050507",
+      simMarker=new (KM().Circle)({center:pos, radius:_dotRadius(), strokeWeight:4, strokeColor:"#050507",
         strokeOpacity:1, fillColor:"#FFC400", fillOpacity:1, nmRole:"sim"});
       simMarker.setMap(map);
     } else { simMarker.setPosition(pos); }
@@ -8168,6 +8174,12 @@ window.NAVI = (function(){
   function _setMapLevel(lv, p){
     if(!map) return;
     try{
+      if(!NMAP.on){
+        // 웹 지도는 확대 동작 중에 중심이나 칸 크기가 바뀌면 그 자리에서 멈춘다 — 동작 없이 바로 바꾼다 (v2.38.1)
+        map.setLevel(lv);
+        if(p) map.setCenter(new (KM().LatLng)(p.lat, p.lng));
+        return;
+      }
       var o = {animate: {duration: 400}};
       if(p) o.anchor = new (KM().LatLng)(p.lat, p.lng);
       map.setLevel(lv, o);
