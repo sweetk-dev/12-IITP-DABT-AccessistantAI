@@ -107,6 +107,7 @@ const CONFIG = {
   map: { default_center: { lat: 37.3943, lng: 126.9568 }, default_level: 5 },
 };
 
+const levelOpts = [], dotRadii = [];   // 지도 확대 방식과 위치 표시 크기 (v2.38.1)
 function fakeKakao() {
   const noop = () => {};
   class LatLng { constructor(a, b) { this.a = a; this.b = b; } }
@@ -118,7 +119,7 @@ function fakeKakao() {
       Map: class {
         constructor() { this.__isMap = true; this.__level = 5; }
         getLevel() { return this.__level; }
-        setLevel(lv) { this.__level = lv; zoomHandlers.forEach((cb) => cb()); }
+        setLevel(lv, o) { this.__level = lv; levelOpts.push(o || null); zoomHandlers.forEach((cb) => cb()); }
         setBounds(b) { mapCalls.push(["setBounds", b]); }
         setCenter(c) { mapCalls.push(["setCenter", c]); }
         relayout() { mapCalls.push(["relayout"]); }
@@ -126,7 +127,7 @@ function fakeKakao() {
       LatLng,
       LatLngBounds: Bounds,
       Marker: function () { return mk(); },
-      Circle: function () { return mk(); },
+      Circle: function () { const m = mk(); m.setRadius = (r) => dotRadii.push(r); return m; },
       Polyline: function (o) { const m = mk(); m.opts = o; return m; },   // 연결선 검사용으로 옵션을 남긴다 (v2.12.0)
       CustomOverlay: class {
         constructor(o) { this.content = o.content; this.position = o.position; this.visible = false; overlays.push(this); }
@@ -4163,6 +4164,10 @@ check("nav_state 에 탈 역의 역 안 이동(station_ingress)을 싣고, 내�
   const lvBefore = mapCalls.length;
   act("start_guidance"); await sleep(10);
   check("말로 안내 시작: 상담원 답을 내지 않는다 (v2.28.0)", () => assert.equal(drops, 1));
+  check("웹 지도는 확대 동작 없이 단계를 바꾸고, 크게 확대하면 위치 표시를 줄인다 (v2.38.1)", () => {
+    assert.ok(levelOpts.length && levelOpts.every((o) => !(o && o.animate)));
+    assert.equal(dotRadii[dotRadii.length - 1], 4);
+  });
   check("안내 시작 때 축척 20m 단계(level 1)로 확대한다 (v2.28.0)", () => {
     assert.equal(I().isGuiding(), true);
     assert.match(HTML, /zoomForGuide\(here\);/);
