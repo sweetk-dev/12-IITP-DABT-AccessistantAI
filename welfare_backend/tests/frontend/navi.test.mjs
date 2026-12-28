@@ -444,8 +444,8 @@ check("다음 방향 띠·전체 경로 바 표시 (v2.21.0)", () => {
   assert.ok($("rbMe"), "내 위치 표식 없음");
   assert.ok($("rbMe").classList.contains("pb-electric"), "기본 전동 기준 아이콘이 아님");
   assert.ok($("rbMe").querySelector("svg"), "휠체어 아이콘 없음");
-  const marks = [...$("rbTrack").querySelectorAll(".rb-mark")].map((m) => m.textContent);
-  assert.ok(marks.includes("🧱"), "턱낮춤 없는 횡단보도는 턱 표식이어야 함: " + marks.join(","));   // 같은 지점의 횡단보도 표식보다 턱이 우선
+  const marks = [...$("rbTrack").querySelectorAll(".rb-mark")].map((m) => m.getAttribute("data-ic"));
+  assert.ok(marks.includes("curb"), "턱낮춤 없는 횡단보도는 턱 표식이어야 함: " + marks.join(","));   // 같은 지점의 횡단보도 표식보다 턱이 우선
   assert.ok($("mvBanner").compareDocumentPosition($("naviMap")) & window.Node.DOCUMENT_POSITION_FOLLOWING, "띠가 지도 앞(위)에 있지 않음");
 });
 
@@ -468,7 +468,7 @@ check("앞 안내가 끝난 뒤 다음 스텝 안내 재발화", () => {
 });
 check("스텝 전환 뒤 방향 띠는 도착 표식, 진행 바가 채워짐 (v2.21.0)", () => {
   assert.match($("mvIns").textContent, /도착/);
-  assert.equal($("mvArrow").textContent.trim(), "🏁");
+  assert.ok($("mvArrow").querySelector('[data-ic="arrive"]'), "도착 기호가 아님");
   assert.ok(parseFloat($("rbFill").style.height) > 0, "진행 바가 채워지지 않음: " + $("rbFill").style.height);
   assert.equal($("rbMe").style.bottom, $("rbFill").style.height, "내 위치 표식이 채움 높이와 다름");
 });
@@ -653,7 +653,7 @@ check("정책 템플릿: 표준 5섹션 아이콘 블록 렌더", () => {
   assert.ok(polTarget.querySelector(".p-sec--how"), "신청 방법 없음");
   assert.ok(polTarget.querySelector(".p-sec--docs"), "구비 서류 없음");
   assert.ok(polTarget.querySelector(".p-sec--contact"), "문의처 없음");
-  assert.match(polTarget.querySelector(".p-sec--target .p-sec__h").textContent, /👥 지원 대상/);
+  assert.match(polTarget.querySelector(".p-sec--target .p-sec__h").textContent, /^지원 대상$/);
   assert.match(polTarget.querySelector(".p-sec--target .p-sec__b").textContent, /만 6세~65세 미만/);
 });
 check("정책 템플릿: 섹션 내부 강조·유의사항 유지", () => {
@@ -1154,7 +1154,7 @@ check("트랙 업로드에 참여자 식별 필드가 없다 (route_id 익명)",
 
 /* ===== v1.35.0: 종료 버튼 서비스 종료 + 신고 버튼 축소 + 경로 이탈 자동 재안내 ===== */
 check("신고 버튼 축소 — 짧은 라벨 + 절반 크기 패딩 (지도 가림 최소화)", () => {
-  assert.equal($("naviReportBtn").textContent, "🚧 신고");
+  assert.equal($("naviReportBtn").textContent, "신고");
   assert.match(HTML, /\.reportbtn\{[^}]*padding:9px 10px/);
 });
 
@@ -1538,8 +1538,8 @@ check("버스 카드: 실시간 저상 확인 결과가 고정 경고를 대체�
 check("지하철 카드: 승차역 승강기 출입구·장애인화장실, 하차역 리프트 경고", () => {
   const sub = [...window.document.querySelectorAll(".leg-card")].find((c) => /1호선/.test(c.textContent));
   assert.ok(sub, "지하철 카드 없음");
-  assert.match(sub.textContent, /승차 🛗 안양역 승강기: 2번 출입구 — \(2F\) 1번출구 맞이방 서쪽 외 1곳 · ♿ 장애인화장실 있음/);
-  assert.match(sub.textContent, /하차 ⚠ 명학역은 휠체어리프트만 있어/);
+  assert.match(sub.textContent, /승차 안양역 승강기: 2번 출입구 — \(2F\) 1번출구 맞이방 서쪽 외 1곳 · 장애인화장실 있음/);
+  assert.match(sub.textContent, /하차 명학역은 휠체어리프트만 있어/);
 });
 const startBtn2 = [...$("naviSheetBody").querySelectorAll("button")].find((b) => b.textContent === "안내 시작");
 window.NAVI.attachWs(fakeWs);
@@ -2063,7 +2063,7 @@ check("프리페치는 합성 한도 소진(503)을 받으면 멈추고, 일시 
   for (let i = 0; i < 40 && !arrDlg; i++) { vnow4 += 5000; await sleep(50); arrDlg = window.document.querySelector(".spot-choice"); }
   check("도착 안내가 끝나면 종료 확인 창이 뜬다 (v1.46.0)", () => {
     assert.ok(arrDlg, "도착 확인 창이 뜨지 않음");
-    assert.match(arrDlg.textContent, /목적지에 도착했습니다/);
+    assert.match(arrDlg.textContent, /도착했습니다/);
     assert.match(arrDlg.textContent, /처음 화면으로/);
     assert.match(arrDlg.textContent, /경로 더 보기/);
     assert.ok(spoken.some((t) => /처음 화면으로 돌아갈까요/.test(t)), "확인 창과 함께 음성으로도 물어야 한다");
@@ -2077,7 +2077,7 @@ check("프리페치는 합성 한도 소진(503)을 받으면 멈추고, 일시 
   window.Date.now = realNow4;
   check("확인을 누르면 이동·관광 첫 화면(관광지 목록)으로 복귀 + 경로 정리 (v1.46.0)", () => {
     assert.ok($("naviSpots"), "관광지 목록 화면이 아님");
-    assert.match($("naviSheetBody").textContent, /무장애 관광지/);
+    assert.match($("naviSheetBody").textContent, /가까운 무장애 장소/);
     assert.equal(window.document.querySelector(".step-now"), null, "스텝 카드가 남아 있음");
     assert.equal(NV.routeLines().length, 0, "경로선이 남아 있음");
     assert.equal(NV.tripDest(), null, "도착지가 남아 있음");
@@ -2203,7 +2203,7 @@ check("시트 손잡이가 시트 맨 위에 붙고(위 여백 0) 상하 간격�
   });
   check("정적 자원이 바뀌었으므로 서비스워커 캐시 이름이 올라가고 셸에 아이콘이 들어간다 (v1.46.1)", () => {
     const SW = readFileSync(new URL("../../static/sw.js", import.meta.url), "utf8");
-    assert.match(SW, /const CACHE = "accessistant-v7";/);   // v1.49.0 긴급·편의 시트로 셸이 바뀜 → v2.1.0 하위 경로 배포 대응 → v2.35.0 계정 바꾸기·실패 응답 미캐시
+    assert.match(SW, /const CACHE = "accessistant-v8";/);   // v2.38.0 글꼴·그림 추가 · v1.49.0 긴급·편의 시트로 셸이 바뀜 → v2.1.0 하위 경로 배포 대응 → v2.35.0 계정 바꾸기·실패 응답 미캐시
     assert.match(SW, /"\/static\/icons\/icon-512\.png"/);
     assert.match(SW, /"\/static\/icons\/apple-touch-icon-180\.png"/);
   });
@@ -2240,12 +2240,12 @@ check("시트 손잡이가 시트 맨 위에 붙고(위 여백 0) 상하 간격�
   check("휠체어 프로필: 경로 요청에 low_floor=true 가 기본으로 실린다", () => {
     assert.match(lastPlanQuery || "", /low_floor=true/);
   });
-  check("결과 화면 우측 상단에 '저상버스 우선' 스위치 — 기본 켜짐", () => {
+  check("결과 화면 이동 조건에 '저상버스 우선' 스위치 — 기본 켜짐", () => {
     const t = $("lowFloorToggle");
     assert.ok(t, "스위치 없음");
     assert.equal(t.getAttribute("aria-pressed"), "true");
     assert.match(t.textContent, /저상버스 우선/);
-    assert.ok(t.parentElement.querySelector("h2"), "제목 줄(rhead)에 있어야 한다");
+    assert.ok(t.closest("#routeCond"), "이동 조건 바꾸기 안에 있어야 한다");
   });
   check("버스 카드: 저상 우선 판정(tier 1)이 도착 문구로 표시된다", () => {
     const bus = [...window.document.querySelectorAll(".leg-card")].find((c) => /6번/.test(c.textContent));
@@ -2349,13 +2349,13 @@ check("시트 손잡이가 시트 맨 위에 붙고(위 여백 0) 상하 간격�
     assert.match(lastPlanQuery || "", /profile=wheelchair_electric/);
     assert.match(lastPlanQuery || "", /reason=first/);
   });
-  check("결과 제목 줄에 전동|수동 전환이 있고 전동이 눌려 있다", () => {
+  check("이동 조건에 전동|수동 전환이 있고 전동이 눌려 있다", () => {
     const seg = $("profSeg");
     assert.ok(seg, "전환 없음");
     const btns = [...seg.querySelectorAll("button")];
     assert.deepEqual(btns.map((b) => b.getAttribute("data-profile")), ["wheelchair_electric", "wheelchair_manual"]);
     assert.equal(btns[0].getAttribute("aria-pressed"), "true");
-    assert.ok(seg.parentElement.querySelector("h2"), "제목 줄(rhead)에 있어야 한다");
+    assert.ok(seg.closest("#routeCond"), "이동 조건 바꾸기 안에 있어야 한다");
   });
   spoken.length = 0;
   [...$("profSeg").querySelectorAll("button")].find((b) => b.getAttribute("data-profile") === "wheelchair_manual")
@@ -3210,12 +3210,12 @@ check("시트 손잡이가 시트 맨 위에 붙고(위 여백 0) 상하 간격�
     assert.equal(NF.sosItems().food.length, 2);
   });
   await sleep(30);
-  check("식당 탭 — 확인된 곳은 ♿ 표시·시설 목록, 정보 없음은 전화 확인·실태조사 주의문", () => {
+  check("식당 탭 — 확인된 곳은 출입 상태·시설 목록, 정보 없음은 전화 확인·실태조사 주의문", () => {
     assert.equal($("sosSheet").hidden, false);
     assert.equal($("sosTabs").querySelector("button[data-kind='food']").getAttribute("aria-pressed"), "true");
     const cards = [...$("sosList").querySelectorAll(".sos-card")];
     assert.equal(cards.length, 2);
-    assert.match(cards[0].textContent, /♿ 접근로·경사로 확인 — 접근로·경사로, 장애인 화장실/);
+    assert.match(cards[0].textContent, /접근로·경사로 확인 — 접근로·경사로, 장애인 화장실/);
     assert.match(cards[0].textContent, /220m · 안양시 동안구 1 · 한식/);
     assert.match(cards[1].textContent, /휠체어 정보 없음 · 방문 전 전화로 확인해 주세요/);
     assert.match(cards[1].textContent, /※ 건물 단위 실태조사/);
@@ -3223,7 +3223,7 @@ check("시트 손잡이가 시트 맨 위에 붙고(위 여백 0) 상하 간격�
   });
   check("식당 탭 — 근처 장애인 화장실 한 줄 (v1.56.0): own / nearby 이름·거리·운영시간", () => {
     const cards = [...$("sosList").querySelectorAll(".sos-card")];
-    assert.match(cards[0].querySelector(".sos-toilet").textContent, /🚻 장애인 화장실 있음\(등록\)/);
+    assert.match(cards[0].querySelector(".sos-toilet").textContent, /^장애인 화장실 있음\(등록\)/);
     assert.match(cards[1].querySelector(".sos-toilet").textContent, /가게 화장실 정보 없음 · 근처 장애인 화장실: 공원 공중화장실 44m \(24시간\)/);
     assert.ok(!cards[0].querySelector(".sos-toilet").classList.contains("unknown"));
   });
@@ -3378,11 +3378,11 @@ check("시트 손잡이가 시트 맨 위에 붙고(위 여백 0) 상하 간격�
   NL.showRoute(JSON.parse(JSON.stringify(LR)), "김중업건축박물관");
   await sleep(30);
   const count = (hay, needle) => hay.split(needle).length - 1;
-  check("리프트 승강장: 경로 요약에 별도 주의 상자(⚠ 승강장 주의)가 한 번만 보인다 (v2.0.8)", () => {
+  check("리프트 승강장: 경로 요약에 별도 주의 상자(승강장 주의)가 한 번만 보인다 (v2.0.8)", () => {
     const box = $("platWarn");
     assert.ok(box, "주의 상자 없음");
     assert.ok(box.classList.contains("plat-warn"));
-    assert.equal(box.textContent, "⚠ 승강장 주의 — " + WARN);
+    assert.equal(box.textContent, "승강장 주의: " + WARN);
     const t = $("naviSheetBody").textContent;
     assert.equal(count(t, WARN), 1, "주의 문장이 요약 주석·구간 카드에 되풀이됐다");
     assert.match(t, /다른 경고 한 줄/, "다른 경고는 종전대로 보여야 한다");
@@ -3428,7 +3428,7 @@ check("시트 손잡이가 시트 맨 위에 붙고(위 여백 0) 상하 간격�
     const card = window.document.querySelector(".step-now");
     assert.equal(count(card.textContent, SHORT_ALIGHT), 1, card.textContent);
     const badges = [...card.querySelectorAll(".wr")].map((e) => e.textContent);
-    assert.deepEqual(badges, ["⚠ 승강설비를 사전 확인하세요"]);
+    assert.deepEqual(badges, ["승강설비를 사전 확인하세요"]);
   });
   NL.clearRouteDisplay(); NL.resetTrip();
 
@@ -3443,7 +3443,7 @@ check("시트 손잡이가 시트 맨 위에 붙고(위 여백 0) 상하 간격�
   NL.showRoute(SR, "목적지");
   await sleep(30);
   check("역 안 출발 리프트 승강장: 주의 상자 표시 · 안내 시작 전 별도 발화는 없음 (v2.0.8)", () => {
-    assert.equal($("platWarn").textContent, "⚠ 승강장 주의 — " + WARN);
+    assert.equal($("platWarn").textContent, "승강장 주의: " + WARN);
     assert.equal(window.NAVI._internals().platformCautionSpeech(SR.routes[0]), "");
   });
   NL.clearRouteDisplay(); NL.resetTrip();
@@ -4310,6 +4310,94 @@ check("nav_state 에 탈 역의 역 안 이동(station_ingress)을 싣고, 내�
     assert.match(HTML, /\.mv-arrow\{flex:none;width:46px;height:46px;/);
   });
   I().resetTrip(); I().stopSpeak();
+}
+
+// ── v2.38.0: 큰 화살표 판, 상황 카드, 신고 취소 ──
+{
+  const I = () => window.NAVI._internals();
+  const D = window.document;
+  I().resetTrip(); I().clearRouteDisplay(); I().stopSpeak();
+  // 동쪽 100m → 왼쪽(북쪽) 100m → 도착. 도는 곳 뒤에 가파른 구간
+  const at = (e, n) => ({ lat: 37.39 + n / 110540, lng: 126.95 + e / 88400 });
+  const xy = (e, n) => [at(e, n).lat, at(e, n).lng];
+  const mkRoute = (steps, geometry, extra) => ({ route_id: "r_pan", destination: { poi_id: "TBF-1" }, fallback: { used: false },
+    routes: [Object.assign({ summary: { total_distance_m: 200, duration_sec: 240, max_slope_deg: 5, stairs_cnt: 0, crossing_cnt: 0, warnings: [] }, geometry, steps }, extra || {})] });
+  const st = (idx, maneuver, instruction, coord, more) => Object.assign({ idx, maneuver, instruction, distance_m: 100, coord, warnings: [] }, more || {});
+  const TURN = () => mkRoute([st(0, "depart", "앞으로 이동합니다.", xy(0, 0)), st(1, "left", "왼쪽으로 돕니다.", xy(100, 0), { link_name: "예시길", warnings: ["경사 5도 구간 약 40m"] }), st(2, "arrive", "목적지에 도착했습니다.", xy(100, 100))], [xy(0, 0), xy(100, 0), xy(100, 100)]);
+  const go = (route, e, n, acc = 5) => { I().setHere(at(e, n)); I().showRoute(route, "안양시청"); I().startGuidance(); I().setAccForTest(acc); I().updateGuideHud(); };
+  const pan = () => I().panState();
+
+  go(TURN(), 20, 0);
+  check("판: 멀리 있으면 남은 거리와 다음 방향 (v2.38.0)", () => { const s = pan(); assert.equal(s.ic, "left"); assert.equal(s.big, "80m"); assert.equal(s.sub, "왼쪽, 예시길"); assert.ok(!s.near); });
+  check("판: 안내 중에는 지도 위 판·버튼 줄·상황 카드가 보인다", () => { assert.equal($("turnPan").hidden, false); assert.equal($("driveBar").hidden, false); assert.equal($("situ").hidden, false); });
+  I().foldPan(true);
+  check("판: 멀 때는 접을 수 있다", () => { assert.equal(I().panFolded(), true); assert.ok($("turnPan").classList.contains("tp-mini")); });
+  I().setHere(at(75, 0)); I().updateGuideHud();
+  check("판: 30m 안에 들면 접은 판도 크게 돌아온다", () => { assert.equal(pan().big, "왼쪽으로 도세요"); assert.equal(I().panFolded(), false); assert.ok(!$("turnPan").classList.contains("tp-mini")); });
+  I().foldPan(true);
+  check("판: 30m 안에서는 접히지 않는다", () => assert.equal(I().panFolded(), false));
+  I().setHere(at(95, 0));
+  check("판: 10m 안이면 '지금'", () => assert.equal(pan().big, "지금"));
+  I().setAccForTest(12);
+  check("판: 위치 오차가 8m 를 넘으면 '지금' 대신 '곧'", () => assert.equal(pan().big, "곧 왼쪽입니다"));
+  I().setAccForTest(30);
+  check("판: 위치 오차가 15m 를 넘으면 거리를 말하지 않는다", () => { const s = pan(); assert.equal(s.big, "다음은 왼쪽"); assert.match(s.sub, /정확하지 않습니다/); });
+
+  I().setAccForTest(5); I().setStepIdxForTest(1); I().holdTurnForTest(1);
+  I().turnEvalForTest(at(100, 12), 5);
+  check("돌았는지: 한 번 잡힌 것으로는 정하지 않는다", () => assert.ok(I().turnHold()));
+  I().turnEvalForTest(at(100, 16), 5);
+  check("돌았는지: 돈 길 위에서 두 번 이어 잡히면 돈 것으로 본다", () => assert.equal(I().turnHold(), null));
+  I().holdTurnForTest(1);
+  I().turnEvalForTest(at(125, 0), 30); I().turnEvalForTest(at(130, 0), 30);
+  check("지나침: 부정확한 측위는 세지 않는다", () => assert.equal(I().turnHold().missed, false));
+  I().turnEvalForTest(at(120, 0), 5);
+  check("지나침: 한 번으로는 알리지 않는다", () => assert.equal(I().turnHold().missed, false));
+  I().turnEvalForTest(at(125, 0), 5); I().setHere(at(125, 0));
+  check("지나침: 두 번 이어지면 검은 판으로 알린다", () => { assert.equal(I().turnHold().missed, true); assert.match(pan().big, /지나친 것 같습니다/); assert.equal(pan().dark, true); });
+  check("지나침: 벗어난 동안에는 가파른 구간이라고 단정하지 않는다", () => assert.notEqual(I().situState().k, "steep"));
+  I().turnEvalForTest(at(105, 0), 5);
+  check("지나침: 도는 곳 가까이로 돌아오면 화살표를 다시 보인다", () => assert.equal(I().turnHold().missed, false));
+
+  // 상황 카드
+  I().holdTurnForTest(0); I().setStepIdxForTest(0); I().setHere(at(60, 0)); I().updateGuideHud();
+  check("상황 카드: 60m 안의 가파른 구간을 미리 알린다", () => { const s = I().situState(); assert.equal(s.k, "steep"); assert.match(s.t, /가파른 구간 40m 앞/); });
+  I().holdReport(() => { window.__sent = (window.__sent || 0) + 1; });
+  check("신고: 5초 동안 카드 아래에 '취소'가 보이고 아직 보내지 않는다", () => { assert.ok($("repUndoBtn")); assert.match($("situ").textContent, /5초 뒤 신고를 보냅니다/); assert.match($("situ").textContent, /가파른 구간/); assert.ok(!window.__sent); });
+  $("repUndoBtn").click();
+  check("신고: 취소하면 보내지 않는다", () => { assert.equal(I().repPending(), null); assert.ok(!window.__sent); assert.equal($("repUndoBtn"), null); });
+  I().holdReport(() => { window.__sent = (window.__sent || 0) + 1; }); I().repPending().send();
+  check("신고: 시간이 지나면 한 번 보낸다", () => { assert.equal(window.__sent, 1); assert.equal(I().repPending(), null); });
+  I().clearRouteDisplay();
+  check("안내를 끝내면 판과 카드가 사라진다", () => { assert.equal($("turnPan").hidden, true); assert.equal($("situ").hidden, true); assert.equal($("driveBar").hidden, true); });
+
+  // 지하철에서 내려 출구까지 — 답해야 하는 질문이 주의보다 먼저
+  const eg = { station: "예시역", exit: { exit_no: 3, has_elevator: true }, question: "", inside: ["승강장 앞쪽 승강기로 올라가세요."], outside: "3번 출구에서 앞으로 가세요." };
+  go(mkRoute([st(0, "depart", "역으로 갑니다.", xy(0, 0)), st(1, "subway_alight", "예시역에서 내립니다.", xy(50, 0), { egress: eg, warnings: ["경사 5도 구간 약 40m"] }), st(2, "arrive", "도착", xy(150, 0))], [xy(0, 0), xy(50, 0), xy(150, 0)]), 50, 0);
+  if (I().stepIdx === 0) [...$("naviSheetBody").querySelectorAll("button")].find((b) => /다음/.test(b.textContent)).dispatchEvent(new window.Event("click"));
+  await sleep(10); I().updateGuideHud();
+  check("상황 카드: 역 안팎 질문이 먼저이고, 가파른 구간은 한 줄로 남는다", () => {
+    assert.equal(I().situState().k, "ask"); assert.match(pan().big, /3번 출구로 나가세요/);
+    assert.deepEqual([...$("situ").querySelectorAll(".situ-acts button")].map((b) => b.textContent), ["역 안", "역 밖"]);
+    assert.ok($("situ").querySelector(".situ-line--c"));
+  });
+  $("situ").querySelector(".situ-acts button").click(); await sleep(10);
+  check("상황 카드: '역 안'을 누르면 승강기 순서와 '출구로 나왔어요'", () => { assert.equal(I().situState().k, "in"); assert.match($("situ").textContent, /승강장 앞쪽 승강기/); assert.match($("situ").textContent, /출구로 나왔어요/); });
+  I().openSteps();
+  check("전체 순서: 화면 가득 열리고 지금 순서를 표시한다", () => { assert.equal(D.querySelectorAll("#stepAll li").length, 3); assert.ok(D.querySelector("#stepAll li[aria-current]")); });
+  $("stepsClose").click();
+  check("전체 순서: 닫으면 안내 화면으로", () => assert.ok(!$("view-navi").classList.contains("steps-open")));
+  I().clearRouteDisplay(); I().resetTrip(); I().stopSpeak();
+
+  // 경로 화면의 출발지 바꾸기
+  I().setHere(at(0, 0)); I().showRoute(mkRoute([st(0, "depart", "출발합니다.", xy(0, 0)), st(1, "arrive", "도착", xy(50, 0))], [xy(0, 0), xy(50, 0)]), "안양시청");
+  check("경로 화면: 출발지를 보여 주고 바꾸는 단추가 있다", () => { assert.match($("routeFrom").textContent, /^출발: 지도에서 정한 곳/); assert.ok($("routeFromBtn")); });
+  $("routeFromBtn").click();
+  const opts = [...D.querySelectorAll(".spot-choice button")];
+  check("출발지 바꾸기: 지도에서 정했던 출발지는 현재 위치로 되돌릴 수 있다", () => assert.deepEqual(opts.map((b) => b.textContent), ["지도에서 고르기", "현재 위치에서 출발", "취소"]));
+  opts[0].click();
+  check("출발지 바꾸기: 지도를 넓히고 고를 곳을 묻는다", () => assert.match($("naviStatus").textContent, /지도에서 출발할 곳을 눌러 주세요/));
+  I().clearRouteDisplay(); I().resetTrip(); I().stopSpeak();
 }
 
 // ── 결과 ──
