@@ -2707,10 +2707,12 @@ check("시트 손잡이가 시트 맨 위에 붙고(위 여백 0) 상하 간격�
       lat: 37.3866, lng: 126.9324 } ] } });
   NE.openSosSheet("charge");
   await sleep(30);
-  check("충전기 전화는 '관리기관(이름)' 으로 표시", () => {
+  check("충전기 전화: 버튼에는 번호만, 관리기관 이름은 버튼 위 글과 읽어 주는 이름에", () => {
     const a = $("sosList").querySelector("a.tel");
     assert.ok(a, "전화 링크 없음");
-    assert.match(a.textContent, /관리기관\(온누리 부흥센터\) 031-455-1313/);
+    assert.equal(a.textContent, "전화 031-455-1313");
+    assert.equal(a.getAttribute("aria-label"), "관리기관 온누리 부흥센터 전화 031-455-1313");
+    assert.match($("sosList").querySelector(".sos-owner").textContent, /관리기관\(온누리 부흥센터\)/);
   });
   NE.onUiAction({ action: "show_toilets", payload: { items: [
     { name: "김중업 건축박물관(옛 유유산업 공장) (시설 내 장애인화장실)", type: "시설 내 화장실", dist_m: 20,
