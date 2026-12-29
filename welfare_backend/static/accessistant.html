@@ -546,7 +546,9 @@ html[data-product="navi"] #modeNaviBtn .av svg{stroke:#fff;}
    파랑 = 누르는 것과 고른 경로, 노랑 = 지금 위치와 초점, 검정 = 뼈대, 주황 = 주의, 빨강 = 막힘·긴급 */
 :root{--c-primary:#1F2FE8;--c-primary-hover:#1623B4;--c-primary-soft:#EAF1FF;--c-secondary:#050507;--c-accent:#17803A;--c-success:#17803A;--c-success-soft:#EAF5EE;--c-danger:#C02626;--c-warning:#C2410C;--c-warning-soft:#FFF6D9;--c-bg:#F4F5F7;--c-text:#050507;--c-text-muted:#4A505B;--c-border:#D9DCE1;--c-border-strong:#7B8492;--font-head:"Black Han Sans","Pretendard Variable","Noto Sans KR",system-ui,sans-serif;--font-body:"Pretendard Variable","Noto Sans KR",system-ui,sans-serif;--r-md:14px;--r-lg:18px;--rule:5px solid #050507;--edge:4px solid #050507;--line:3px solid #050507;}
 /* 큰 제목은 허브와 같은 서체를 쓴다. 읽는 글과 단추는 본문 서체 그대로다 */
-.home h1,#view-mode h1,#view-mic h1,.intro h1,.st-big,.st-say h2:not(.sum),.modal-card h2,.sheet h2,.report-sheet h3,.spot-choice__nm,.rsum .lead b{font-family:var(--font-head);font-synthesis:none;word-spacing:-.07em;}
+/* 획이 굵은 제목 글꼴은 크게 쓰는 자리에만 둔다. 작은 제목은 본문 글꼴로 또렷하게 보인다. */
+.home h1,#view-mode h1,#view-mic h1,.st-big{font-family:var(--font-head);font-synthesis:none;word-spacing:-.07em;}
+#view-splash h1,.intro h1,.full-page h1,.st-say h2:not(.sum),.modal-card h2,.sheet h2,.report-sheet h3,.spot-choice__nm,.rsum .lead b{font-family:var(--font-body);}
 html[data-product="policy"][data-fontsize="1"]{--root-size:15px;}html[data-product="policy"][data-fontsize="2"]{--root-size:16px;}html[data-product="policy"][data-fontsize="3"]{--root-size:18px;}html[data-product="policy"][data-fontsize="4"]{--root-size:20px;}html[data-product="policy"][data-fontsize="5"]{--root-size:23px;}
 body{background:#E9EBEE;word-break:keep-all;overflow-wrap:break-word;}
 button,input{font-family:var(--font-body);}
@@ -638,9 +640,8 @@ html[data-product="navi"] .app{max-width:none;}
 .disc{margin-top:0;padding-top:20px;text-align:left;font-size:.92rem;line-height:1.6;}
 .alert{border-radius:8px;border:0;background:var(--c-warning-soft);color:var(--c-text);font-size:1rem;}
 html[data-product="navi"] .asks,html[data-product="navi"] .home .agent,html[data-product="policy"] #homePic{display:none;}
-html[data-product="navi"] .home .scene{justify-content:flex-end;margin:28px calc(var(--side) * -1) 0 0;}
+html[data-product="navi"] .home .scene{justify-content:center;margin:28px 0 0;}
 html[data-product="navi"] .home .scene img{width:min(100%,540px);height:auto;}
-/* 그림은 화면 오른쪽 끝까지 이어진다. 원본 그림의 오른쪽이 화면 끝에서 잘리도록 그려져 있다. */
 html[data-product="navi"]{--side:max(20px,calc(50vw - 260px));}
 html[data-product="navi"] #view-mode .home{max-width:none;width:100%;margin:0;padding-left:var(--side);padding-right:var(--side);overflow-x:hidden;}
 html[data-product="navi"] #modeNaviBtn{border:var(--edge);border-radius:16px;min-height:72px;padding:12px 20px;margin-top:20px;}
@@ -868,10 +869,11 @@ html[data-product="policy"] #modes .mode-voice,#view-mic .mode-voice,.op-main{fl
 .sos-card b{font-size:1.1em;}
 .sos-card .sos-meta,.sos-card .sos-desc,.sos-card .sos-toilet,.sos-card .sos-hours,.sos-card .sos-far{font-size:.95em;line-height:1.55;}
 .sos-card .sos-toilet{color:var(--c-text);}
+.sos-card .sos-owner{font-size:.95em;line-height:1.55;color:var(--c-text-muted);overflow-wrap:anywhere;}
 .sos-card .sos-hours{color:var(--c-success);}
 .sos-card .sos-hours.unknown,.sos-card .sos-toilet.unknown,.sos-card .sos-far{color:var(--c-warning);}
 .sos-card .sos-acts{gap:8px;flex-wrap:wrap;margin-top:8px;}
-.sos-card .sos-acts a,.sos-card .sos-acts button,.sos-card .sos-acts a.tel{flex:1 1 auto;min-width:8em;white-space:nowrap;display:flex;align-items:center;justify-content:center;min-height:52px;border:var(--line);border-radius:12px;color:var(--c-text);font-weight:700;font-size:1em;cursor:pointer;}
+.sos-card .sos-acts a,.sos-card .sos-acts button,.sos-card .sos-acts a.tel{flex:1 1 auto;min-width:min(8em,100%);max-width:100%;padding:8px 10px;overflow-wrap:anywhere;display:flex;align-items:center;justify-content:center;min-height:52px;border:var(--line);border-radius:12px;color:var(--c-text);font-weight:700;font-size:1em;cursor:pointer;}
 .sos-card .sos-acts button{background:var(--c-primary);color:#fff;}
 .sos-src,.sos-grp-desc,.sos-note{font-size:.85em;color:var(--c-text-muted);}
 
@@ -880,9 +882,14 @@ html[data-product="policy"] #modes .mode-voice,#view-mic .mode-voice,.op-main{fl
 .intro{width:100%;}
 .intro h1{font-size:min(2.3rem,11vw);font-weight:800;text-align:left;line-height:1.2;letter-spacing:-.02em;}
 .intro .intro-sub{text-align:left;font-size:1.05rem;}
-.intro .intro-pic{margin:auto calc(var(--side,20px) * -1) 0 0;padding-top:20px;border-bottom:var(--rule);}
-.intro .intro-pic img{display:block;width:min(100%,540px);margin-left:auto;height:auto;margin-bottom:-2px;}
+.intro .intro-pic{margin:auto 0 0;padding-top:20px;border-bottom:var(--rule);}
+.intro .intro-pic img{display:block;width:min(100%,540px);margin:0 auto -2px;height:auto;}
 @media (max-height:560px){.intro .intro-pic{display:none;}}
+@media (min-width:700px){
+  html[data-product="navi"]{--side:calc(50vw - 320px);}
+  #view-intro .intro{flex:0 1 800px;margin:auto 0;}
+  .intro .intro-pic img{width:auto;max-width:100%;max-height:calc(100dvh - 430px);}
+}
 .intro .mark,.intro .mark--sm{width:52px;height:52px;margin:0 0 18px;border-radius:0;box-shadow:none;justify-content:flex-start;}
 .intro .mark img,.intro .mark--sm img{width:44px;height:44px;}
 .intro ol{list-style:none;padding:0;counter-reset:n;border-top:var(--line);}
@@ -976,6 +983,7 @@ html[data-product="policy"] #modes .mode-voice,#view-mic .mode-voice,.op-main{fl
 .navi-note{border:0;background:var(--c-warning-soft);padding:14px;}
 .navi-note__t{color:var(--c-text);font-size:1.05rem;}
 .navi-note__btn{border:var(--line);border-radius:12px;color:var(--c-text);min-height:52px;font-size:1rem;}
+.navi-note__btn--go{color:#fff;}
 .spot-choice{align-items:flex-end;background:rgba(20,23,28,.6);}
 .spot-choice__box{width:100%;max-width:none;border-radius:0;border-top:var(--rule);padding:20px 16px 16px;box-shadow:none;}
 .spot-choice__nm{font-size:1.5rem;line-height:1.3;}
@@ -4665,9 +4673,14 @@ window.NAVI = (function(){
       if(it.tel){
         var a=document.createElement("a"); a.className="tel"; a.href="tel:"+String(it.tel).replace(/[^0-9+]/g,"");
         // 충전기 표준데이터 번호는 설치장소가 아니라 관리기관 번호다 (#298, 02 v1.27.0)
-        a.textContent = (it.tel_owner === "manager"
-          ? "관리기관" + (it.tel_owner_name ? "(" + it.tel_owner_name + ")" : "") + " "
-          : "전화 ") + it.tel;
+        // 기관 이름은 길어서 버튼 위에 줄바꿈되는 글로 두고, 버튼에는 번호만 적는다
+        a.textContent = "전화 " + it.tel;
+        if(it.tel_owner === "manager"){
+          var own=document.createElement("div"); own.className="sos-owner";
+          own.textContent = "전화는 관리기관" + (it.tel_owner_name ? "(" + it.tel_owner_name + ")" : "") + "으로 연결됩니다";
+          c.appendChild(own);
+          a.setAttribute("aria-label", "관리기관" + (it.tel_owner_name ? " " + it.tel_owner_name : "") + " 전화 " + it.tel);
+        }
         acts.appendChild(a);
       }
       if(sosKind==="culture" && it.homepage){
@@ -6972,7 +6985,7 @@ window.NAVI = (function(){
         box.appendChild(el("h1",null,"이동경로 추천"));
         box.appendChild(el("p","intro-sub","휠체어 이용자를 위한 무장애 길안내와 관광지 안내 서비스입니다. 처음 한 번만 간단히 소개해 드릴게요."));
         if(OPEN_ACCESS) box.appendChild(el("p","open-note",openNotice(true)));
-        var pic0=el("div","intro-pic"), pi0=document.createElement("img"); pi0.src=withBase("/static/walk-ride.webp"); pi0.alt=""; pi0.width=960; pi0.height=507; pic0.appendChild(pi0); box.appendChild(pic0);
+        var pic0=el("div","intro-pic"), pi0=document.createElement("img"); pi0.src=withBase("/static/walk-ride.webp"); pi0.alt=""; pi0.width=1072; pi0.height=507; pic0.appendChild(pi0); box.appendChild(pic0);
         box.appendChild(dots(0));
         var a0=el("div","intro-acts"); a0.appendChild(btn("다음",null,function(){ page=1; render(); })); box.appendChild(a0);
       } else if(p===1){
